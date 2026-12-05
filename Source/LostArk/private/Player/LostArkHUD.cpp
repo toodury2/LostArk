@@ -1,0 +1,297 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "Player/LostArkHUD.h"
+#include "Kismet/GameplayStatics.h"
+
+#include "Level/WaveManager.h"
+#include "Components/ProgressBar.h"
+#include "Blueprint/WidgetTree.h"
+#include "Brushes/SlateNoResource.h"
+#include "Components/Border.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/Overlay.h"
+#include "Components/OverlaySlot.h"
+#include "Components/Image.h"
+#include "Components/TextBlock.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+
+namespace
+{
+    constexpr float IdentityPulseDuration = 0.28f;
+}
+
+
+void ULostArkHUD::Init()
+{
+    AWaveManager* WaveManager = Cast<AWaveManager>(
+        UGameplayStatics::GetActorOfClass(GetWorld(), AWaveManager::StaticClass())
+    );
+
+    if (WaveManager)
+    {
+        TotalMonsterCount = WaveManager->GetTotalMonsterCount();
+    }
+
+
+    UE_LOG(LogTemp, Log,
+        TEXT("Total monsters: %d"),
+        TotalMonsterCount); 
+}
+
+void ULostArkHUD::UpdateMonsterCount(int32 CurrentMonsterCount)
+{
+    UE_LOG(LogTemp, Log,
+        TEXT("Monster counter / Killed: %d / Total: %d"),
+        CurrentMonsterCount,
+        TotalMonsterCount);
+
+    if (MonsterCount && TotalMonsterCount > 0)
+    {
+        const float Percent =
+            static_cast<float>(CurrentMonsterCount) /
+            static_cast<float>(TotalMonsterCount);
+
+        MonsterCount->SetPercent(Percent);
+
+        UE_LOG(LogTemp, Log,
+            TEXT("Monster gauge ratio: %f"),
+            Percent);
+    }
+}
+
+void ULostArkHUD::UpdateBombCooldown(float Percent)
+{
+    if (!Skill_1_CoolDownBar)
+    {
+        return;
+    }
+
+    Skill_1_CoolDownBar->SetPercent(Percent);
+}
+void ULostArkHUD::NativeOnInitialized()
+{
+    Super::NativeOnInitialized();
+    // 현재 BP_HUD에 배치된 불꽃 게이지를 기존 아이덴티티 갱신 경로에 연결한다.
+    IdentityProgressBar = Cast<UProgressBar>(GetWidgetFromName(TEXT("ProgressBar_102")));
+    if (UProgressBar* Progress = IdentityProgressBar.Get())
+    {
+        Progress->SetPercent(0.f);
+    }
+    else
+    {
+        ConstructIdentityGauge();
+    }
+}
+
+void ULostArkHUD::NativeConstruct()
+{
+    Super::NativeConstruct();
+
+    // BP_HUD의 기존 2번 아이콘 위에 1번과 같은 스타일의 쿨다운을 추가한다.
+    UPanelWidget* SkillGroup = Cast<UPanelWidget>(GetWidgetFromName(TEXT("SkillBoxLeft")));
+    UBorder* SecondSlot = IsValid(SkillGroup) ? Cast<UBorder>(SkillGroup->GetChildAt(1)) : nullptr;
+    UOverlay* SlotOverlay = IsValid(SecondSlot) ? Cast<UOverlay>(SecondSlot->GetContent()) : nullptr;
+    if (!GrenadeCooldownBar.IsValid() && IsValid(SlotOverlay) && IsValid(WidgetTree) && IsValid(Skill_1_CoolDownBar))
+    {
+        UProgressBar* Bar = WidgetTree->ConstructWidget<UProgressBar>();
+        Bar->SetWidgetStyle(Skill_1_CoolDownBar->GetWidgetStyle());
+        Bar->SetBarFillType(Skill_1_CoolDownBar->GetBarFillType());
+        Bar->SetBarFillStyle(Skill_1_CoolDownBar->GetBarFillStyle());
+        Bar->SetFillColorAndOpacity(Skill_1_CoolDownBar->GetFillColorAndOpacity());
+        Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
+        UOverlaySlot* OverlaySlot = SlotOverlay->AddChildToOverlay(Bar);
+        OverlaySlot->SetHorizontalAlignment(HAlign_Fill);
+        OverlaySlot->SetVerticalAlignment(VAlign_Fill);
+        GrenadeCooldownBar = Bar;
+    }
+}
+
+void ULostArkHUD::NativeDestruct()
+{
+    StopIdentityPulse();
+    Super::NativeDestruct();
+}
+
+void ULostArkHUD::ConstructIdentityGauge()
+{
+    UBorder* CenterBorder = Cast<UBorder>(GetWidgetFromName(TEXT("SkillBoxCenterBorder")));
+    if (!IsValid(CenterBorder) || CenterBorder->GetContent() || !IsValid(WidgetTree)
+        || !IsValid(IdentityFrameTexture) || !IsValid(IdentitySkullTexture))
+    {
+        return;
+    }
+
+    // 기존 Canvas 슬롯을 건드리지 않고 Border 내부의 내용을 중앙에 맞춘다.
+    UOverlay* FrameOverlay = WidgetTree->ConstructWidget<UOverlay>();
+    const UCanvasPanelSlot* CanvasSlot = Cast<UCanvasPanelSlot>(CenterBorder->Slot);
+    const float ContentScale = IsValid(CanvasSlot)
+        ? static_cast<float>(CanvasSlot->GetSize().GetMin() / 150.0) : 1.f;
+
+    const auto AddFillLayer = [](UOverlay* Overlay, UWidget* Widget, FMargin LayerPadding = FMargin(0.f))
+    {
+        UOverlaySlot* LayerSlot = Overlay->AddChildToOverlay(Widget);
+        LayerSlot->SetHorizontalAlignment(HAlign_Fill);
+        LayerSlot->SetVerticalAlignment(VAlign_Fill);
+        LayerSlot->SetPadding(LayerPadding);
+    };
+    
+    const FMargin GaugeInset(22.f * ContentScale);
+    UImage* Background = WidgetTree->ConstructWidget<UImage>();
+    FSlateBrush SolidBrush;
+    SolidBrush.DrawAs = ESlateBrushDrawType::Image;
+    Background->SetBrush(SolidBrush);
+    Background->SetColorAndOpacity(FLinearColor::Black);
+    AddFillLayer(FrameOverlay, Background, GaugeInset);
+
+    UProgressBar* Progress = WidgetTree->ConstructWidget<UProgressBar>();
+    FProgressBarStyle ProgressStyle;
+    ProgressStyle.SetBackgroundImage(FSlateNoResource());
+    ProgressStyle.SetFillImage(SolidBrush);
+    Progress->SetWidgetStyle(ProgressStyle);
+    Progress->SetBarFillType(EProgressBarFillType::BottomToTop);
+    Progress->SetFillColorAndOpacity(FLinearColor(0.75f, 0.012f, 0.025f, 1.f));
+    Progress->SetPercent(0.f);
+    AddFillLayer(FrameOverlay, Progress, GaugeInset);
+    IdentityProgressBar = Progress;
+
+    UImage* FrameImage = WidgetTree->ConstructWidget<UImage>();
+    FrameImage->SetBrushFromTexture(IdentityFrameTexture);
+    AddFillLayer(FrameOverlay, FrameImage);
+
+    UOverlay* SkullOverlay = WidgetTree->ConstructWidget<UOverlay>();
+    SkullOverlay->SetRenderTransformPivot(FVector2D(0.5, 0.5));
+    AddFillLayer(FrameOverlay, SkullOverlay, FMargin(17.f * ContentScale));
+    IdentitySkullOverlay = SkullOverlay;
+
+    UImage* DefaultSkull = WidgetTree->ConstructWidget<UImage>();
+    DefaultSkull->SetBrushFromTexture(IdentitySkullTexture);
+    AddFillLayer(SkullOverlay, DefaultSkull);
+    IdentityDefaultSkull = DefaultSkull;
+
+    // 같은 해골의 눈 위치에 기존 발광 텍스처를 겹친 완충 상태를 만든다.
+    UOverlay* GlowingSkull = WidgetTree->ConstructWidget<UOverlay>();
+    UImage* ChargedSkull = WidgetTree->ConstructWidget<UImage>();
+    ChargedSkull->SetBrushFromTexture(IdentitySkullTexture);
+    ChargedSkull->SetColorAndOpacity(FLinearColor(1.f, 0.84f, 0.84f, 1.f));
+    AddFillLayer(GlowingSkull, ChargedSkull);
+    if (IsValid(IdentityEyeGlowTexture))
+    {
+        for (const float EyeOffset : {-10.5f, 10.5f})
+        {
+            UImage* Eye = WidgetTree->ConstructWidget<UImage>();
+            Eye->SetBrushFromTexture(IdentityEyeGlowTexture);
+            Eye->SetDesiredSizeOverride(FVector2D(26.0, 15.0) * ContentScale);
+            Eye->SetColorAndOpacity(FLinearColor(1.f, 0.065f, 0.01f, 0.95f));
+            Eye->SetRenderTranslation(FVector2D(EyeOffset, -1.5) * ContentScale);
+            UOverlaySlot* EyeSlot = GlowingSkull->AddChildToOverlay(Eye);
+            EyeSlot->SetHorizontalAlignment(HAlign_Center);
+            EyeSlot->SetVerticalAlignment(VAlign_Center);
+        }
+    }
+    AddFillLayer(SkullOverlay, GlowingSkull);
+    GlowingSkull->SetVisibility(ESlateVisibility::Hidden);
+    IdentityGlowingSkull = GlowingSkull;
+
+    UTextBlock* KeyLabel = WidgetTree->ConstructWidget<UTextBlock>();
+    KeyLabel->SetText(FText::AsCultureInvariant(TEXT("Z")));
+    FSlateFontInfo KeyFont = KeyLabel->GetFont();
+    KeyFont.Size = IdentityKeyFontSize;
+    KeyLabel->SetFont(KeyFont);
+    KeyLabel->SetColorAndOpacity(FSlateColor(FLinearColor::White));
+    UOverlaySlot* LabelSlot = FrameOverlay->AddChildToOverlay(KeyLabel);
+    LabelSlot->SetHorizontalAlignment(HAlign_Center);
+    LabelSlot->SetVerticalAlignment(VAlign_Bottom);
+    LabelSlot->SetPadding(FMargin(0.f, 0.f, 0.f, 4.f));
+
+    FrameOverlay->SetVisibility(ESlateVisibility::HitTestInvisible);
+    CenterBorder->SetContent(FrameOverlay);
+    CenterBorder->SetContentColorAndOpacity(FLinearColor::White);
+    CenterBorder->SetBrushColor(FLinearColor::Transparent);
+    CenterBorder->SetPadding(FMargin(0.f));
+}
+
+void ULostArkHUD::UpdateIdentityGauge(float Percent)
+{
+    if (UProgressBar* Progress = IdentityProgressBar.Get())
+    {
+        Progress->SetPercent(FMath::Clamp(Percent, 0.f, 1.f));
+    }
+    const bool bFull = Percent >= 1.f;
+    if (bFull == bIdentityFull)
+    {
+        return;
+    }
+
+    bIdentityFull = bFull;
+    if (UImage* DefaultSkull = IdentityDefaultSkull.Get())
+    {
+        DefaultSkull->SetVisibility(bFull ? ESlateVisibility::Hidden : ESlateVisibility::Visible);
+    }
+    if (UOverlay* GlowingSkull = IdentityGlowingSkull.Get())
+    {
+        GlowingSkull->SetVisibility(bFull ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+    }
+
+    StopIdentityPulse();
+    if (UWorld* World = GetWorld(); bFull && IdentitySkullOverlay.IsValid() && IsValid(World))
+    {
+        IdentityPulseStart = World->GetTimeSeconds();
+        World->GetTimerManager().SetTimer(IdentityPulseTimer, this,
+            &ULostArkHUD::UpdateIdentityPulse, 1.f / 60.f, true);
+    }
+}
+
+void ULostArkHUD::UpdateIdentityPulse()
+{
+    UWorld* World = GetWorld();
+    UOverlay* Skull = IdentitySkullOverlay.Get();
+    if (!IsValid(World) || !IsValid(Skull))
+    {
+        StopIdentityPulse();
+        return;
+    }
+
+    const double Alpha = (World->GetTimeSeconds() - IdentityPulseStart) / IdentityPulseDuration;
+    if (Alpha >= 1.0)
+    {
+        StopIdentityPulse();
+        return;
+    }
+
+    const double Scale = 1.0 + 0.16 * FMath::Sin(UE_DOUBLE_PI * Alpha);
+    Skull->SetRenderScale(FVector2D(Scale, Scale));
+}
+
+void ULostArkHUD::StopIdentityPulse()
+{
+    if (UWorld* World = GetWorld(); IsValid(World))
+    {
+        World->GetTimerManager().ClearTimer(IdentityPulseTimer);
+    }
+    if (UOverlay* Skull = IdentitySkullOverlay.Get())
+    {
+        Skull->SetRenderScale(FVector2D(1.0, 1.0));
+    }
+}
+
+void ULostArkHUD::UpdateGrenadeCooldown(float Percent)
+{
+    if (UProgressBar* Bar = GrenadeCooldownBar.Get())
+    {
+        Bar->SetPercent(Percent);
+    }
+}
+
+void ULostArkHUD::UpdatePlayerVitals(float HPPercent, float MPPercent)
+{
+    if (IsValid(HPBar))
+    {
+        HPBar->SetPercent(FMath::Clamp(HPPercent, 0.f, 1.f));
+    }
+    if (IsValid(MPBar))
+    {
+        MPBar->SetPercent(FMath::Clamp(MPPercent, 0.f, 1.f));
+    }
+}

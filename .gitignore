@@ -1,0 +1,30 @@
+.vs/
+Binaries/
+Build/
+DerivedDataCache/
+Intermediate/
+Saved/
+
+*.sln
+*.slnx
+
+*.VC.db
+*.VC.opendb
+*.suo
+*.user
+*.userprefs
+
+.vscode/
+.idea/
+
+Thumbs.db
+.DS_Store
+
+# Fab / Marketplace Assets
+Content/ParagonRampage/
+Content/ParagonTwinblast/
+Content/ParagonMurdock/
+Content/TemplesOfCambodia/
+
+# Packaged Build
+Windows/
