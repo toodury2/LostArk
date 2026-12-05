@@ -46,6 +46,24 @@
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
 
+namespace
+{
+	// 피해 중심 위에 구름을 지연 생성하고, BeginPlay 전에 이번 폭발의 연출값을 적용한다.
+	ABombExplosionCloud* SpawnExplosionCloud(UWorld& World, ALostArkCharacter& Owner,
+		TSubclassOf<ABombExplosionCloud> CloudClass, const FVector& Location, float Radius, float Duration,
+		const FLinearColor& OuterColor, const FLinearColor& InnerColor, ESpawnActorScaleMethod FinishScaleMethod)
+	{
+		const FTransform EffectTransform(FRotator::ZeroRotator, Location + FVector(0.f, 0.f, 2.f));
+		ABombExplosionCloud* Explosion = World.SpawnActorDeferred<ABombExplosionCloud>(
+			CloudClass, EffectTransform, &Owner, &Owner, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+		if (IsValid(Explosion))
+		{
+			Explosion->InitializeExplosion(Radius, Duration, OuterColor, InnerColor);
+			UGameplayStatics::FinishSpawningActor(Explosion, EffectTransform, FinishScaleMethod);
+		}
+		return Explosion;
+	}
+}
 
 ALostArkCharacter::ALostArkCharacter()
 {
@@ -197,6 +215,8 @@ void ALostArkCharacter::BeginPlay()
 		}
 	}
 
+	InitializeHUD();
+
 	PlayerController =
 		Cast<ALostArkPlayerController>(GetController());
 
@@ -224,36 +244,80 @@ void ALostArkCharacter::BeginPlay()
 		return;
 	}
 
-	if (LostArkHUDClass)
+}
+
+void ALostArkCharacter::NotifyControllerChanged()
+{
+	Super::NotifyControllerChanged();
+	if (IsValid(LostArkHUD) && LostArkHUD->GetOwningPlayer() != GetController())
 	{
-		LostArkHUD = CreateWidget<ULostArkHUD>(
-			GetWorld(),
-			LostArkHUDClass
-		);
-
-		if (LostArkHUD)
-		{
-			LostArkHUD->AddToViewport();
-			UpdateVitalsHUD();
-			if (CurrentIdentityGauge > 0.f)
-			{
-				LostArkHUD->UpdateIdentityGauge(CurrentIdentityGauge / GetEffectiveMaxIdentityGauge());
-			}
-
-			AWaveManager* WaveManager =
-				Cast<AWaveManager>(
-					UGameplayStatics::GetActorOfClass(
-						GetWorld(),
-						AWaveManager::StaticClass()
-					)
-				);
-
-			if (WaveManager)
-			{
-				WaveManager->SetLostArkHUD(LostArkHUD);
-			}
-		}
+		RemoveHUD();
 	}
+	if (HasActorBegunPlay())
+	{
+		InitializeHUD();
+	}
+}
+
+void ALostArkCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	if (HasActorBegunPlay())
+	{
+		InitializeHUD();
+	}
+}
+
+void ALostArkCharacter::InitializeHUD()
+{
+	APlayerController* OwningController = Cast<APlayerController>(GetController());
+	if (IsValid(LostArkHUD) || !LostArkHUDClass || !IsValid(OwningController) || !OwningController->GetLocalPlayer())
+	{
+		return;
+	}
+
+	LostArkHUD = CreateWidget<ULostArkHUD>(OwningController, LostArkHUDClass);
+	if (!IsValid(LostArkHUD))
+	{
+		return;
+	}
+
+	LostArkHUD->AddToViewport();
+	UpdateVitalsHUD();
+	LostArkHUD->UpdateIdentityGauge(CurrentIdentityGauge / GetEffectiveMaxIdentityGauge(),
+		IsIdentityGaugeFull(), true);
+	LostArkHUD->UpdateBombCooldown(GetBombCooldownPercent());
+	LostArkHUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
+
+	if (AWaveManager* WaveManager = Cast<AWaveManager>(
+		UGameplayStatics::GetActorOfClass(this, AWaveManager::StaticClass())); IsValid(WaveManager))
+	{
+		LostArkHUD->BindWaveProgress(WaveManager);
+	}
+}
+
+void ALostArkCharacter::RemoveHUD()
+{
+	if (IsValid(LostArkHUD))
+	{
+		LostArkHUD->UnbindWaveProgress();
+		LostArkHUD->RemoveFromParent();
+	}
+	LostArkHUD = nullptr;
+}
+
+float ALostArkCharacter::GetBombCooldownPercent()
+{
+	return !bCanBomb && FMath::IsFinite(BombCoolTime) && BombCoolTime > 0.f
+		? FMath::Clamp(GetWorldTimerManager().GetTimerRemaining(BombCoolTimeTimerHandle) / BombCoolTime, 0.f, 1.f)
+		: 0.f;
+}
+
+float ALostArkCharacter::GetGrenadeCooldownPercent()
+{
+	return ActiveGrenadeCooldown > 0.f
+		? FMath::Clamp(GetWorldTimerManager().GetTimerRemaining(GrenadeCooldownTimer) / ActiveGrenadeCooldown, 0.f, 1.f)
+		: 0.f;
 }
 
 
@@ -311,23 +375,14 @@ void ALostArkCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
-	// 2번 슬롯은 쿨다운 중에만 남은 비율을 HUD에 전달한다.
+	// 쿨다운 중에만 기존 Tick에서 남은 비율을 표시해 오버레이 움직임을 유지한다.
 	if (IsValid(LostArkHUD) && ActiveGrenadeCooldown > 0.f)
 	{
-		const float Remaining = GetWorldTimerManager().GetTimerRemaining(GrenadeCooldownTimer);
-		LostArkHUD->UpdateGrenadeCooldown(FMath::Clamp(Remaining / ActiveGrenadeCooldown, 0.f, 1.f));
+		LostArkHUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
 	}
-
-	if (LostArkHUD && !bCanBomb)
+	if (IsValid(LostArkHUD) && !bCanBomb)
 	{
-		const float Remaining =
-			GetWorldTimerManager().GetTimerRemaining(BombCoolTimeTimerHandle);
-
-		const float Percent =
-			(FMath::IsFinite(BombCoolTime) && BombCoolTime > 0.f)
-			? FMath::Clamp(Remaining / BombCoolTime, 0.f, 1.f) : 0.f;
-
-		LostArkHUD->UpdateBombCooldown(Percent);
+		LostArkHUD->UpdateBombCooldown(GetBombCooldownPercent());
 	}
 }
 
@@ -519,14 +574,9 @@ void ALostArkCharacter::BombAttack(const FHitResult& Point)
 		? BombCloudEffectClass->GetDefaultObject<ABombExplosionCloud>() : nullptr;
 	if (bEnableBombExplosionCloud && IsValid(CloudDefaults) && IsValid(CloudDefaults->CloudSystem) && CloudDefaults->CloudMaterial != nullptr)
 	{
-		const FTransform EffectTransform(FRotator::ZeroRotator, BombLocation + FVector(0.f, 0.f, 2.f));
-		ABombExplosionCloud* Explosion = GetWorld()->SpawnActorDeferred<ABombExplosionCloud>(
-			BombCloudEffectClass, EffectTransform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-		if (IsValid(Explosion))
-		{
-			Explosion->InitializeExplosion(BombExplosionCloudRange, BombEffectDuration, BombOuterColor, BombInnerColor);
-			UGameplayStatics::FinishSpawningActor(Explosion, EffectTransform);
-		}
+		SpawnExplosionCloud(*GetWorld(), *this, BombCloudEffectClass, BombLocation,
+			BombExplosionCloudRange, BombEffectDuration, BombOuterColor, BombInnerColor,
+			ESpawnActorScaleMethod::MultiplyWithRoot);
 	}
 
 	LockMovement(BombLockDuration);
@@ -558,7 +608,7 @@ void ALostArkCharacter::ResetBombCoolTime()
 {
 	bCanBomb = true;
 
-	if (LostArkHUD)
+	if (IsValid(LostArkHUD))
 	{
 		LostArkHUD->UpdateBombCooldown(0.0f);
 	}
@@ -725,15 +775,10 @@ void ALostArkCharacter::DetonateGrenade(FVector Location)
 		ABombExplosionCloud* Explosion = nullptr;
 		if (IsValid(CloudDefaults) && IsValid(CloudDefaults->CloudSystem) && IsValid(CloudDefaults->CloudMaterial))
 		{
-			const FTransform EffectTransform(FRotator::ZeroRotator, Location + FVector(0.f, 0.f, 2.f));
-			Explosion = World->SpawnActorDeferred<ABombExplosionCloud>(
-				BombCloudEffectClass, EffectTransform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
-			if (IsValid(Explosion))
-			{
-				Explosion->InitializeExplosion(GrenadeRadius, GrenadeExplosionCloudDuration,
-					FLinearColor(1.f, 0.14f, 0.012f), FLinearColor(1.f, 0.65f, 0.03f));
-				Explosion->FinishSpawning(EffectTransform);
-			}
+			Explosion = SpawnExplosionCloud(*World, *this, BombCloudEffectClass, Location,
+				GrenadeRadius, GrenadeExplosionCloudDuration,
+				FLinearColor(1.f, 0.14f, 0.012f), FLinearColor(1.f, 0.65f, 0.03f),
+				ESpawnActorScaleMethod::OverrideRootScale);
 		}
 
 		Effect = IsValid(Explosion) ? nullptr : AttackEffect;
@@ -945,6 +990,7 @@ void ALostArkCharacter::UnlockAction()
 
 void ALostArkCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	RemoveHUD();
 	StopBombRecoil();
 	DamageShakeRemaining = 0.f;
 	UpdateDamageShake(0.f);
@@ -1057,7 +1103,7 @@ void ALostArkCharacter::SetIdentityGauge(float Value)
 
 	if (IsValid(LostArkHUD))
 	{
-		LostArkHUD->UpdateIdentityGauge(ChargeRatio);
+		LostArkHUD->UpdateIdentityGauge(ChargeRatio, IsIdentityGaugeFull());
 	}
 }
 

@@ -8,6 +8,7 @@
 
 #include "LostArkHUD.generated.h"
 
+class AWaveManager;
 class UImage;
 class UOverlay;
 class UTexture2D;
@@ -18,8 +19,9 @@ class LOSTARK_API ULostArkHUD : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	void Init();
-	void UpdateMonsterCount(int32 CurrentMonsterCount);
+	// 연결 즉시 현재 던전 진행도를 반영하고 이후 변경을 구독한다.
+	void BindWaveProgress(AWaveManager* WaveManager);
+	void UnbindWaveProgress();
 	void UpdateBombCooldown(float Percent);
 
 	// 2번 슬롯에 남은 쿨다운 비율을 표시한다.
@@ -29,7 +31,7 @@ public:
 	void UpdatePlayerVitals(float HPPercent, float MPPercent);
 
 	// 호출할 때 진행바를 갱신하고, 완충 상태가 바뀔 때만 아이콘과 펄스 상태를 전환한다.
-	void UpdateIdentityGauge(float Percent);
+	void UpdateIdentityGauge(float Percent, bool bFull, bool bInitial = false);
 
 protected:
 	// 초기화 시 기존 아덴 진행바에 연결하고, 진행바가 없으면 중앙 Border에 대체 게이지를 만든다.
@@ -38,7 +40,29 @@ protected:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
+	// 정규화된 값을 받아 경고의 가시성과 연출을 설정한다.
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Vitals")
+	void OnVitalsChanged(float HPPercent, float MPPercent);
+
+	// 초기 동기화 여부와 실제 스킬 사용 가능 상태를 전달한다.
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Identity")
+	void OnIdentityGaugeChanged(float Percent, bool bFull, bool bInitial);
+
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Dungeon")
+	void OnDungeonProgressChanged(int32 Killed, int32 Total, float Percent);
+
 private:
+	void ApplyDungeonProgress(int32 Killed, int32 Total, float Percent);
+	TWeakObjectPtr<AWaveManager> WaveProgressSource;
+	FDelegateHandle WaveProgressHandle;
+
+	// 디자이너가 배치한 바를 우선 사용하고 기존 에셋은 기존 경로를 사용한다.
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UProgressBar> IdentityGaugeBar;
+
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UProgressBar> GrenadeGaugeBar;
+
 	// BP_HUD에서 지정하는 프레임, 해골 및 완충 시 눈의 발광 텍스처다.
 	UPROPERTY(EditDefaultsOnly, Category = "Identity")
 	TObjectPtr<UTexture2D> IdentityFrameTexture;

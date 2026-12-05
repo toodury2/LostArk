@@ -10,6 +10,7 @@
 class UInputMappingContext;
 class UInputAction;
 class UNiagaraSystem;
+class UUserWidget;
 
 #include "LostArkPlayerController.generated.h"
 
@@ -28,6 +29,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
+	// 레벨에 지정된 결과 화면을 로컬 플레이어에게 표시한다.
+	bool ShowGameOver(TSubclassOf<UUserWidget> WidgetClass);
 	// 새 버튼 입력으로 자동 이동을 취소하고 기존 입력 처리로 넘긴다.
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
@@ -86,6 +89,13 @@ public:
 	void OnSlide();
 
 private:
+	// 결과 화면의 뷰포트 레이어와 표시 중인 인스턴스다.
+	UPROPERTY(EditDefaultsOnly, Category = "UI|GameOver")
+	int32 GameOverZOrder = 100;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UUserWidget> GameOverWidget;
+
 	// T로 보낸 경로 요청만 추적해 우클릭 이동과 구분한다.
 	FAIRequestID AutoMoveRequestId;
 	bool IsAutoMoveActive() const;

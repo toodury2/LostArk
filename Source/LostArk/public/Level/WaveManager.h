@@ -13,6 +13,9 @@ class UUserWidget;
 class ALostArkCharacter;
 class ULostArkHUD;
 
+// 초기화와 처치 시점에 현재 던전 진행도를 전달한다.
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FOnDungeonProgressChanged, int32, int32, float);
+
 UCLASS()
 class LOSTARK_API AWaveManager : public AActor
 {
@@ -90,9 +93,14 @@ public:
 
 	int32 TotalMonsterCount = 0;
 
-	int32 GetTotalMonsterCount() { return TotalMonsterCount; }
+	int32 GetTotalMonsterCount() const { return TotalMonsterCount; }
+	float GetDungeonProgress() const;
+	FOnDungeonProgressChanged OnDungeonProgressChanged;
 
 	void OnCrystalDestroyed();
 	
 	void GameOver();
+
+private:
+	void BroadcastDungeonProgress();
 };

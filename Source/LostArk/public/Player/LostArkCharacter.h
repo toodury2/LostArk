@@ -44,6 +44,8 @@ public:
 	ALostArkCharacter();
 
 	virtual void BeginPlay() override;
+	virtual void NotifyControllerChanged() override;
+	virtual void PawnClientRestart() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -295,6 +297,11 @@ private:
 
 	// 자원 값이 변경되거나 HUD가 생성되면 표시 비율을 갱신한다.
 	void UpdateVitalsHUD();
+	// 로컬 소유자가 준비되면 HUD를 연결하고 소유권이 끝나면 정리한다.
+	void InitializeHUD();
+	void RemoveHUD();
+	float GetBombCooldownPercent();
+	float GetGrenadeCooldownPercent();
 
 	// 남은 피격 시간에 따라 메시 위치를 갱신한다.
 	void UpdateDamageShake(float DeltaSeconds);

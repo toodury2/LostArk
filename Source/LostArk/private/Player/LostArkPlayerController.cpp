@@ -4,6 +4,7 @@
 #include "Player/LostArkPlayerController.h"
 
 #include "Blueprint/AIBlueprintHelperLibrary.h"
+#include "Blueprint/UserWidget.h"
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -151,8 +152,38 @@ void ALostArkPlayerController::UnlockMove()
 	bCanMove = true;
 }
 
+bool ALostArkPlayerController::ShowGameOver(TSubclassOf<UUserWidget> WidgetClass)
+{
+	if (IsValid(GameOverWidget))
+	{
+		return true;
+	}
+	if (!GetLocalPlayer() || !WidgetClass)
+	{
+		return false;
+	}
+
+	GameOverWidget = CreateWidget<UUserWidget>(this, WidgetClass);
+	if (!IsValid(GameOverWidget))
+	{
+		return false;
+	}
+
+	GameOverWidget->AddToViewport(GameOverZOrder);
+	SetShowMouseCursor(true);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(GameOverWidget->TakeWidget());
+	SetInputMode(InputMode);
+	return true;
+}
+
 void ALostArkPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (IsValid(GameOverWidget))
+	{
+		GameOverWidget->RemoveFromParent();
+		GameOverWidget = nullptr;
+	}
 	GetWorldTimerManager().ClearTimer(MoveLockTimerHandle);
 	Super::EndPlay(EndPlayReason);
 }

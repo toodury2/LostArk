@@ -1,7 +1,6 @@
 // Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Player/LostArkHUD.h"
-#include "Kismet/GameplayStatics.h"
 
 #include "Level/WaveManager.h"
 #include "Components/ProgressBar.h"
@@ -23,42 +22,37 @@ namespace
 }
 
 
-void ULostArkHUD::Init()
+void ULostArkHUD::BindWaveProgress(AWaveManager* WaveManager)
 {
-    AWaveManager* WaveManager = Cast<AWaveManager>(
-        UGameplayStatics::GetActorOfClass(GetWorld(), AWaveManager::StaticClass())
-    );
-
-    if (WaveManager)
+    UnbindWaveProgress();
+    if (IsValid(WaveManager))
     {
-        TotalMonsterCount = WaveManager->GetTotalMonsterCount();
+        WaveProgressSource = WaveManager;
+        WaveProgressHandle = WaveManager->OnDungeonProgressChanged.AddUObject(
+            this, &ULostArkHUD::ApplyDungeonProgress);
+        ApplyDungeonProgress(WaveManager->CurrentKillCount, WaveManager->GetTotalMonsterCount(),
+            WaveManager->GetDungeonProgress());
     }
-
-
-    UE_LOG(LogTemp, Log,
-        TEXT("Total monsters: %d"),
-        TotalMonsterCount); 
 }
 
-void ULostArkHUD::UpdateMonsterCount(int32 CurrentMonsterCount)
+void ULostArkHUD::UnbindWaveProgress()
 {
-    UE_LOG(LogTemp, Log,
-        TEXT("Monster counter / Killed: %d / Total: %d"),
-        CurrentMonsterCount,
-        TotalMonsterCount);
-
-    if (MonsterCount && TotalMonsterCount > 0)
+    if (AWaveManager* WaveManager = WaveProgressSource.Get())
     {
-        const float Percent =
-            static_cast<float>(CurrentMonsterCount) /
-            static_cast<float>(TotalMonsterCount);
-
-        MonsterCount->SetPercent(Percent);
-
-        UE_LOG(LogTemp, Log,
-            TEXT("Monster gauge ratio: %f"),
-            Percent);
+        WaveManager->OnDungeonProgressChanged.Remove(WaveProgressHandle);
     }
+    WaveProgressHandle.Reset();
+    WaveProgressSource.Reset();
+}
+
+void ULostArkHUD::ApplyDungeonProgress(int32 Killed, int32 Total, float Percent)
+{
+    TotalMonsterCount = Total;
+    if (IsValid(MonsterCount) && Total > 0)
+    {
+        MonsterCount->SetPercent(Percent);
+    }
+    OnDungeonProgressChanged(Killed, Total, Percent);
 }
 
 void ULostArkHUD::UpdateBombCooldown(float Percent)
@@ -74,7 +68,8 @@ void ULostArkHUD::NativeOnInitialized()
 {
     Super::NativeOnInitialized();
     // 현재 BP_HUD에 배치된 불꽃 게이지를 기존 아이덴티티 갱신 경로에 연결한다.
-    IdentityProgressBar = Cast<UProgressBar>(GetWidgetFromName(TEXT("ProgressBar_102")));
+    IdentityProgressBar = IsValid(IdentityGaugeBar) ? IdentityGaugeBar.Get()
+        : Cast<UProgressBar>(GetWidgetFromName(TEXT("ProgressBar_102")));
     if (UProgressBar* Progress = IdentityProgressBar.Get())
     {
         Progress->SetPercent(0.f);
@@ -90,6 +85,12 @@ void ULostArkHUD::NativeConstruct()
     Super::NativeConstruct();
 
     // BP_HUD의 기존 2번 아이콘 위에 1번과 같은 스타일의 쿨다운을 추가한다.
+    if (IsValid(GrenadeGaugeBar))
+    {
+        GrenadeCooldownBar = GrenadeGaugeBar.Get();
+        return;
+    }
+
     UPanelWidget* SkillGroup = Cast<UPanelWidget>(GetWidgetFromName(TEXT("SkillBoxLeft")));
     UBorder* SecondSlot = IsValid(SkillGroup) ? Cast<UBorder>(SkillGroup->GetChildAt(1)) : nullptr;
     UOverlay* SlotOverlay = IsValid(SecondSlot) ? Cast<UOverlay>(SecondSlot->GetContent()) : nullptr;
@@ -212,13 +213,14 @@ void ULostArkHUD::ConstructIdentityGauge()
     CenterBorder->SetPadding(FMargin(0.f));
 }
 
-void ULostArkHUD::UpdateIdentityGauge(float Percent)
+void ULostArkHUD::UpdateIdentityGauge(float Percent, bool bFull, bool bInitial)
 {
+    Percent = FMath::IsFinite(Percent) ? FMath::Clamp(Percent, 0.f, 1.f) : 0.f;
     if (UProgressBar* Progress = IdentityProgressBar.Get())
     {
-        Progress->SetPercent(FMath::Clamp(Percent, 0.f, 1.f));
+        Progress->SetPercent(Percent);
     }
-    const bool bFull = Percent >= 1.f;
+    OnIdentityGaugeChanged(Percent, bFull, bInitial);
     if (bFull == bIdentityFull)
     {
         return;
@@ -286,12 +288,15 @@ void ULostArkHUD::UpdateGrenadeCooldown(float Percent)
 
 void ULostArkHUD::UpdatePlayerVitals(float HPPercent, float MPPercent)
 {
+    HPPercent = FMath::IsFinite(HPPercent) ? FMath::Clamp(HPPercent, 0.f, 1.f) : 0.f;
+    MPPercent = FMath::IsFinite(MPPercent) ? FMath::Clamp(MPPercent, 0.f, 1.f) : 0.f;
     if (IsValid(HPBar))
     {
-        HPBar->SetPercent(FMath::Clamp(HPPercent, 0.f, 1.f));
+        HPBar->SetPercent(HPPercent);
     }
     if (IsValid(MPBar))
     {
-        MPBar->SetPercent(FMath::Clamp(MPPercent, 0.f, 1.f));
+        MPBar->SetPercent(MPPercent);
     }
+    OnVitalsChanged(HPPercent, MPPercent);
 }

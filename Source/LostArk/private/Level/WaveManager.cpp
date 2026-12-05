@@ -5,7 +5,7 @@
 #include "Level/Crystal.h"
 #include "Level/SpawnPoint.h"
 
-#include "Player/LostArkCharacter.h"
+#include "Player/LostArkPlayerController.h"
 #include "Player/LostArkHUD.h"
 
 #include "Monster/BaseMonster.h"
@@ -31,6 +31,7 @@ void AWaveManager::BeginPlay()
 		+ NamedNormalMonsterCount;
 
 	CurrentKillCount = 0;
+	BroadcastDungeonProgress();
 
 	SpawnNextCrystal();
 }
@@ -45,10 +46,7 @@ void AWaveManager::OnMonsterKilled()
 		CurrentWave,
 		AliveMonsterCount);
 
-	if (LostArkHUD)
-	{
-		LostArkHUD->UpdateMonsterCount(CurrentKillCount);
-	}
+	BroadcastDungeonProgress();
 
 	if (AliveMonsterCount <= 0)
 	{
@@ -230,7 +228,15 @@ void AWaveManager::GameOver()
 		*GetNameSafe(PC),
 		*GetNameSafe(GameOverWidgetClass));
 
-	if (PC && GameOverWidgetClass)
+	// 프로젝트 컨트롤러가 결과 화면의 소유권과 정리를 맡는다.
+	if (ALostArkPlayerController* LocalController = Cast<ALostArkPlayerController>(PC))
+	{
+		bGameOverShown = LocalController->ShowGameOver(GameOverWidgetClass);
+		return;
+	}
+
+	// 다른 컨트롤러를 사용하는 기존 레벨의 표시 경로다.
+	if (IsValid(PC) && GameOverWidgetClass)
 	{
 		UUserWidget* Widget =
 			CreateWidget<UUserWidget>(PC, GameOverWidgetClass);
@@ -252,13 +258,28 @@ void AWaveManager::GameOver()
 	}
 }
 
+float AWaveManager::GetDungeonProgress() const
+{
+	return TotalMonsterCount > 0
+		? FMath::Clamp(static_cast<float>(CurrentKillCount) / TotalMonsterCount, 0.f, 1.f)
+		: 0.f;
+}
+
+void AWaveManager::BroadcastDungeonProgress()
+{
+	OnDungeonProgressChanged.Broadcast(CurrentKillCount, TotalMonsterCount, GetDungeonProgress());
+}
+
 void AWaveManager::SetLostArkHUD(ULostArkHUD* HUD)
 {
-	LostArkHUD = HUD;
-
-	if (LostArkHUD)
+	// 기존 블루프린트 호출을 진행도 구독에 연결한다.
+	if (IsValid(LostArkHUD) && LostArkHUD != HUD)
 	{
-		LostArkHUD->Init();
-		LostArkHUD->UpdateMonsterCount(CurrentKillCount);
+		LostArkHUD->UnbindWaveProgress();
+	}
+	LostArkHUD = HUD;
+	if (IsValid(HUD))
+	{
+		HUD->BindWaveProgress(this);
 	}
 }
