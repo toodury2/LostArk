@@ -115,8 +115,8 @@ private:
 	// 플레이어 사망 시 활성 이동 요청과 공격을 한 번만 정리한다.
 	bool bStoppedForDeadTarget = false;
 
-	// 플레이어 사망 이후 도착한 피해를 차단하는 데 사용한다.
-	bool HasDeadPlayerTarget() const;
+	// 생존·생성 상태와 피해량을 확인하고 플레이어 사망 이후 도착한 피해를 차단한다.
+	bool CanReceiveDamage(float Damage) const;
 
 	// 생성 몽타주가 재생되는 동안 이동과 공격 진입을 막는다.
 	bool bIsRespawning = false;

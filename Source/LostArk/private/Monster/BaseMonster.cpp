@@ -78,6 +78,10 @@ void ABaseMonster::BeginPlay()
 
 void ABaseMonster::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// 사망 연출을 거치지 않고 제거되는 경우에도 공격 타이머를 정리한다.
+	GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+	ResetAttack();
+
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent(); IsValid(Capsule))
 	{
 		for (AActor* IgnoredActor : Capsule->CopyArrayOfMoveIgnoreActors())
@@ -232,8 +236,8 @@ float ABaseMonster::TakeDamage(
 	AActor* DamageCauser
 )
 {
-	// 리스폰 몽타주가 끝날 때까지 체력을 유지하고 실제 적용된 피해를 0으로 반환한다.
-	if (bIsRespawning || HasDeadPlayerTarget())
+	// 거부된 피해는 체력을 바꾸지 않고 0을 반환한다.
+	if (!CanReceiveDamage(DamageAmount))
 	{
 		return 0.f;
 	}
@@ -247,8 +251,8 @@ float ABaseMonster::TakeDamage(
 
 void ABaseMonster::OnDamaged(float Damage, bool bChargeIdentityOnDeath)
 {
-	// 사망 전에 발사된 투사체나 예약된 피해도 플레이어 사망 뒤에는 적용하지 않는다.
-	if (HasDeadPlayerTarget())
+	// TakeDamage를 거치지 않는 호출에도 같은 피해 조건을 적용한다.
+	if (!CanReceiveDamage(Damage))
 	{
 		return;
 	}
@@ -262,11 +266,16 @@ void ABaseMonster::OnDamaged(float Damage, bool bChargeIdentityOnDeath)
 	}
 }
 
-bool ABaseMonster::HasDeadPlayerTarget() const
+bool ABaseMonster::CanReceiveDamage(float Damage) const
 {
+	if (bIsDead || bIsRespawning || !FMath::IsFinite(Damage) || Damage <= 0.f)
+	{
+		return false;
+	}
+
 	const ALostArkCharacter* Player = IsValid(targetPlayer) ? targetPlayer
 		: Cast<ALostArkCharacter>(UGameplayStatics::GetPlayerCharacter(this, 0));
-	return IsValid(Player) && Player->IsDead();
+	return !IsValid(Player) || !Player->IsDead();
 }
 
 void ABaseMonster::DieProcess(bool bChargeIdentityOnDeath)
@@ -277,6 +286,9 @@ void ABaseMonster::DieProcess(bool bChargeIdentityOnDeath)
 	}
 
 	bIsDead = true;
+	// 시체가 남아 있는 동안 공격 상태나 종료 타이머를 유지할 이유가 없다.
+	GetWorldTimerManager().ClearTimer(AttackTimerHandle);
+	ResetAttack();
 
 	// 배치·웨이브 몬스터 모두 사망 확정 시 한 번만 아이덴티티를 충전한다.
 	if (ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(
@@ -299,34 +311,18 @@ void ABaseMonster::DieProcess(bool bChargeIdentityOnDeath)
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
 
-	if (DeathMontage)
+	USkeletalMeshComponent* MonsterMesh = GetMesh();
+	UAnimInstance* AnimInstance = IsValid(MonsterMesh) ? MonsterMesh->GetAnimInstance() : nullptr;
+	if (!IsValid(DeathMontage) || !IsValid(AnimInstance) || AnimInstance->Montage_Play(DeathMontage) <= 0.f)
 	{
-		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
-
-		if (AnimInstance)
-		{
-			FOnMontageEnded EndDelegate;
-			EndDelegate.BindUObject(
-				this,
-				&ABaseMonster::OnDeathMontageEnded
-			);
-
-			AnimInstance->Montage_Play(DeathMontage);
-
-			AnimInstance->Montage_SetEndDelegate(
-				EndDelegate,
-				DeathMontage
-			);
-		}
-		else
-		{
-			Destroy();
-		}
-	}
-	else
-	{
+		// 재생을 시작하지 못하면 종료 콜백이 오지 않으므로 즉시 제거한다.
 		Destroy();
+		return;
 	}
+
+	FOnMontageEnded EndDelegate;
+	EndDelegate.BindUObject(this, &ABaseMonster::OnDeathMontageEnded);
+	AnimInstance->Montage_SetEndDelegate(EndDelegate, DeathMontage);
 }
 
 // ================= Movement Process ========================= //
@@ -391,6 +387,7 @@ void ABaseMonster::OnRespawnMontageEnded(UAnimMontage* Montage, bool bInterrupte
 
 void ABaseMonster::OnDeathMontageEnded(UAnimMontage* Montage, bool bInterrupted)
 {
+	// 정상 완료와 중단 모두 사망이 확정된 액터를 제거한다.
 	Destroy();
 }
 

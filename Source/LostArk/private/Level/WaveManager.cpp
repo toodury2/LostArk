@@ -38,6 +38,11 @@ void AWaveManager::BeginPlay()
 
 void AWaveManager::OnMonsterKilled()
 {
+	if (AliveMonsterCount <= 0)
+	{
+		return;
+	}
+
 	AliveMonsterCount--;
 	CurrentKillCount++;
 
@@ -48,7 +53,7 @@ void AWaveManager::OnMonsterKilled()
 
 	BroadcastDungeonProgress();
 
-	if (AliveMonsterCount <= 0)
+	if (AliveMonsterCount == 0)
 	{
 		AllMonsterKilled();
 	}
@@ -56,6 +61,12 @@ void AWaveManager::OnMonsterKilled()
 
 void AWaveManager::AllMonsterKilled()
 {
+	if (!bCanFinishWave || AliveMonsterCount != 0)
+	{
+		return;
+	}
+
+	bCanFinishWave = false;
 	CurrentWave++;
 
 	if (CurrentWave > FinalWave)
@@ -70,6 +81,11 @@ void AWaveManager::AllMonsterKilled()
 
 void AWaveManager::SpawnMonsterWave()
 {
+	if (LastSpawnedWave == CurrentWave || CurrentWave > FinalWave || bGameOverShown)
+	{
+		return;
+	}
+
 	// ---------- Crystal Setup ----------
 	const int32 CrystalIndex = CurrentWave - 1;
 
@@ -89,7 +105,8 @@ void AWaveManager::SpawnMonsterWave()
 	// ---------- Spawn Settings ----------
 	const FVector CrystalLocation = CurrentCrystal->GetActorLocation();
 
-	AliveMonsterCount = 0;
+	LastSpawnedWave = CurrentWave;
+	int32 SpawnedMonsterCount = 0;
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride =
@@ -118,14 +135,21 @@ void AWaveManager::SpawnMonsterWave()
 				SpawnParams
 			);
 
-			if (SpawnedMonster)
+			if (IsValid(SpawnedMonster) && !SpawnedMonster->bIsDead)
 			{
+				SpawnedMonster->SetWaveManager(this);
+				AliveMonsterCount++;
+				SpawnedMonsterCount++;
 				if (bRare)
 				{
 					UE_LOG(LogTemp, Log, TEXT("Rare monster spawned."));
 				}
-				SpawnedMonster->SetWaveManager(this);
-				AliveMonsterCount++;
+			}
+			else
+			{
+				UE_LOG(LogTemp, Warning,
+					TEXT("Monster failed to enter wave / Wave: %d / Class: %s / Spawn: %d of %d"),
+					CurrentWave, *GetNameSafe(MonsterClass.Get()), i + 1, MonsterCount);
 			}
 		}
 	};
@@ -134,6 +158,23 @@ void AWaveManager::SpawnMonsterWave()
 	if (CurrentWave == FinalWave)
 	{
 		SpawnMonsters(NamedMonsterClass, NamedNormalMonsterCount, true);
+	}
+
+	if (SpawnedMonsterCount == 0)
+	{
+		// 실패한 웨이브는 처치나 클리어로 집계하지 않고 기존 결과 화면에서 재시작할 수 있게 한다.
+		UE_LOG(LogTemp, Error,
+			TEXT("Dungeon stopped: no monsters spawned / Wave: %d / Normal class: %s / Named class: %s"),
+			CurrentWave, *GetNameSafe(NormalMonsterClass.Get()), *GetNameSafe(NamedMonsterClass.Get()));
+		GameOver();
+		return;
+	}
+
+	// 스폰 도중 처리된 사망은 집계하고, 웨이브 전환은 스폰이 끝난 후에만 허용한다.
+	bCanFinishWave = true;
+	if (AliveMonsterCount == 0)
+	{
+		AllMonsterKilled();
 	}
 }
 
@@ -194,8 +235,6 @@ void AWaveManager::SpawnNextCrystal()
 	UE_LOG(LogTemp, Log,
 		TEXT("Crystal spawned: %s."),
 		*GetNameSafe(Crystal));
-
-	AliveMonsterCount = 0;
 
 	if (Crystal)
 	{

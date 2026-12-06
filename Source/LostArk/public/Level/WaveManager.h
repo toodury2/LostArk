@@ -38,6 +38,10 @@ private:
 	int32 CurrentWave = 1;
 	int32 AliveMonsterCount = 0;
 
+	// 같은 웨이브의 스폰 요청을 한 번만 처리한다.
+	int32 LastSpawnedWave = 0;
+	// 스폰이 끝나고 생존 집계로 웨이브를 완료할 수 있을 때만 활성화한다.
+	bool bCanFinishWave = false;
 
 	// 웨이브마다 레벨에 CrystalSpawnPoints 항목이 필요하다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (AllowPrivateAccess = "true", ClampMin = "1"))
