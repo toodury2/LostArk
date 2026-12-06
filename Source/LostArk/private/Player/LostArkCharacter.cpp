@@ -32,6 +32,7 @@
 
 #include "Player/LostArkHUD.h"
 #include "Player/IdentityGaugeSubsystem.h"
+#include "Blueprint/GameViewportSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Level/WaveManager.h"
 #include "Monster/BaseMonster.h"
@@ -271,7 +272,29 @@ void ALostArkCharacter::PawnClientRestart()
 void ALostArkCharacter::InitializeHUD()
 {
 	APlayerController* OwningController = Cast<APlayerController>(GetController());
-	if (IsValid(LostArkHUD) || !LostArkHUDClass || !IsValid(OwningController) || !OwningController->GetLocalPlayer())
+	if (!IsValid(OwningController) || !OwningController->GetLocalPlayer()
+		|| OwningController->GetWorld() != GetWorld())
+	{
+		return;
+	}
+
+	if (IsValid(LostArkHUD))
+	{
+		if (LostArkHUD->GetOwningPlayer() == OwningController && LostArkHUD->GetWorld() == GetWorld())
+		{
+			// 분리된 위젯은 명시적으로 재부착될 때까지 닫힌 상태를 유지한다.
+			return;
+		}
+		RemoveHUD();
+	}
+
+	if (!LostArkHUDClass)
+	{
+		return;
+	}
+
+	UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get();
+	if (!IsValid(Viewport))
 	{
 		return;
 	}
@@ -282,28 +305,59 @@ void ALostArkCharacter::InitializeHUD()
 		return;
 	}
 
+	LostArkHUD->OwningHUDPawn = this;
+	Viewport->OnWidgetAdded.AddUObject(this, &ALostArkCharacter::OnHUDAddedToViewport);
+	Viewport->OnWidgetRemoved.AddUObject(this, &ALostArkCharacter::OnHUDRemovedFromViewport);
 	LostArkHUD->AddToViewport();
-	UpdateVitalsHUD();
-	LostArkHUD->UpdateIdentityGauge(CurrentIdentityGauge / GetEffectiveMaxIdentityGauge(),
-		IsIdentityGaugeFull(), true);
-	LostArkHUD->UpdateBombCooldown(GetBombCooldownPercent());
-	LostArkHUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
+}
 
-	if (AWaveManager* WaveManager = Cast<AWaveManager>(
-		UGameplayStatics::GetActorOfClass(this, AWaveManager::StaticClass())); IsValid(WaveManager))
+void ALostArkCharacter::OnHUDAddedToViewport(UWidget* Widget, ULocalPlayer* LocalPlayer)
+{
+	ULostArkHUD* HUD = LostArkHUD;
+	if (Widget != HUD || !IsValid(HUD) || !HUD->CanApplyPresentation()
+		|| (LocalPlayer && LocalPlayer != HUD->GetOwningLocalPlayer()))
 	{
-		LostArkHUD->BindWaveProgress(WaveManager);
+		return;
+	}
+
+	// 최초 부착과 명시적인 재부착 모두 현재 게임플레이 값으로 표시를 동기화한다.
+	UpdateVitalsHUD();
+	HUD->UpdateIdentityGauge(CurrentIdentityGauge / GetEffectiveMaxIdentityGauge(),
+		IsIdentityGaugeFull(), true);
+	HUD->UpdateBombCooldown(GetBombCooldownPercent());
+	HUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
+
+	HUD->BindWaveProgress(Cast<AWaveManager>(
+		UGameplayStatics::GetActorOfClass(this, AWaveManager::StaticClass())));
+}
+
+void ALostArkCharacter::OnHUDRemovedFromViewport(UWidget* Widget)
+{
+	if (Widget == LostArkHUD && IsValid(LostArkHUD))
+	{
+		// Slate 리소스가 남아 있어도 뷰포트 분리 즉시 표시 전용 작업을 중단한다.
+		LostArkHUD->UnbindWaveProgress();
+		LostArkHUD->StopIdentityPulse();
 	}
 }
 
 void ALostArkCharacter::RemoveHUD()
 {
-	if (IsValid(LostArkHUD))
+	if (UGameViewportSubsystem* Viewport = UGameViewportSubsystem::Get(); IsValid(Viewport))
 	{
-		LostArkHUD->UnbindWaveProgress();
-		LostArkHUD->RemoveFromParent();
+		Viewport->OnWidgetAdded.RemoveAll(this);
+		Viewport->OnWidgetRemoved.RemoveAll(this);
 	}
+
+	ULostArkHUD* HUD = LostArkHUD;
 	LostArkHUD = nullptr;
+	if (IsValid(HUD))
+	{
+		HUD->OwningHUDPawn.Reset();
+		HUD->UnbindWaveProgress();
+		HUD->StopIdentityPulse();
+		HUD->RemoveFromParent();
+	}
 }
 
 float ALostArkCharacter::GetBombCooldownPercent()

@@ -8,6 +8,7 @@
 
 #include "LostArkHUD.generated.h"
 
+class ALostArkCharacter;
 class AWaveManager;
 class UImage;
 class UOverlay;
@@ -52,6 +53,15 @@ protected:
 	void OnDungeonProgressChanged(int32 Killed, int32 Total, float Percent);
 
 private:
+	friend class ALostArkCharacter;
+
+	// 가시성과 별개로 현재 Pawn이 소유하고 뷰포트에 연결된 HUD인지 확인한다.
+	bool CanApplyPresentation() const;
+	// 소유 변경 알림 중에는 Controller의 Pawn 참조보다 Pawn의 HUD 연결이 먼저 확정된다.
+	TWeakObjectPtr<ALostArkCharacter> OwningHUDPawn;
+	// Slate 리소스가 정리되는 동안 표시 갱신을 차단한다.
+	bool bPresentationConstructed = false;
+
 	void ApplyDungeonProgress(int32 Killed, int32 Total, float Percent);
 	TWeakObjectPtr<AWaveManager> WaveProgressSource;
 	FDelegateHandle WaveProgressHandle;
@@ -108,4 +118,3 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Chaos")
 	int32 TotalMonsterCount = 0;
 };
- 

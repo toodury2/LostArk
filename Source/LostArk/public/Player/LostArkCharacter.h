@@ -14,6 +14,8 @@ class ALostArkPlayerController;
 class UNiagaraSystem;
 class UParticleSystem;
 class UUserWidget;
+class UWidget;
+class ULocalPlayer;
 class ULostArkHUD;
 class UAnimMontage;
 class UAnimSequence;
@@ -300,6 +302,9 @@ private:
 	// 로컬 소유자가 준비되면 HUD를 연결하고 소유권이 끝나면 정리한다.
 	void InitializeHUD();
 	void RemoveHUD();
+	// 뷰포트 부착 직후 현재 값을 동기화하고, 분리 시 HUD 표시 작업을 정리한다.
+	void OnHUDAddedToViewport(UWidget* Widget, ULocalPlayer* LocalPlayer);
+	void OnHUDRemovedFromViewport(UWidget* Widget);
 	float GetBombCooldownPercent();
 	float GetGrenadeCooldownPercent();
 

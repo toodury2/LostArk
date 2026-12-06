@@ -3,6 +3,8 @@
 #include "Player/LostArkHUD.h"
 
 #include "Level/WaveManager.h"
+#include "Player/LostArkCharacter.h"
+#include "GameFramework/PlayerController.h"
 #include "Components/ProgressBar.h"
 #include "Blueprint/WidgetTree.h"
 #include "Brushes/SlateNoResource.h"
@@ -21,18 +23,38 @@ namespace
     constexpr float IdentityPulseDuration = 0.28f;
 }
 
+bool ULostArkHUD::CanApplyPresentation() const
+{
+    if (!bPresentationConstructed || !IsInViewport())
+    {
+        return false;
+    }
+
+    const APlayerController* Controller = GetOwningPlayer();
+    const ALostArkCharacter* Pawn = OwningHUDPawn.Get();
+    return IsValid(Controller) && Controller->GetLocalPlayer() && IsValid(Pawn)
+        && Pawn->GetController() == Controller && Pawn->LostArkHUD == this
+        && Pawn->GetWorld() == GetWorld() && Controller->GetWorld() == GetWorld();
+}
 
 void ULostArkHUD::BindWaveProgress(AWaveManager* WaveManager)
 {
-    UnbindWaveProgress();
-    if (IsValid(WaveManager))
+    if (!CanApplyPresentation() || !IsValid(WaveManager) || WaveManager->GetWorld() != GetWorld())
     {
+        UnbindWaveProgress();
+        return;
+    }
+
+    // 같은 월드의 같은 매니저를 다시 전달해도 구독은 한 번만 유지한다.
+    if (WaveProgressSource.Get() != WaveManager || !WaveProgressHandle.IsValid())
+    {
+        UnbindWaveProgress();
         WaveProgressSource = WaveManager;
         WaveProgressHandle = WaveManager->OnDungeonProgressChanged.AddUObject(
             this, &ULostArkHUD::ApplyDungeonProgress);
-        ApplyDungeonProgress(WaveManager->CurrentKillCount, WaveManager->GetTotalMonsterCount(),
-            WaveManager->GetDungeonProgress());
     }
+    ApplyDungeonProgress(WaveManager->CurrentKillCount, WaveManager->GetTotalMonsterCount(),
+        WaveManager->GetDungeonProgress());
 }
 
 void ULostArkHUD::UnbindWaveProgress()
@@ -47,8 +69,15 @@ void ULostArkHUD::UnbindWaveProgress()
 
 void ULostArkHUD::ApplyDungeonProgress(int32 Killed, int32 Total, float Percent)
 {
+    if (!CanApplyPresentation())
+    {
+        UnbindWaveProgress();
+        return;
+    }
+
     TotalMonsterCount = Total;
-    if (IsValid(MonsterCount) && Total > 0)
+    // 몬스터가 없는 경우에도 매니저가 계산한 0을 표시해 이전 진행률이 남지 않게 한다.
+    if (IsValid(MonsterCount))
     {
         MonsterCount->SetPercent(Percent);
     }
@@ -57,7 +86,7 @@ void ULostArkHUD::ApplyDungeonProgress(int32 Killed, int32 Total, float Percent)
 
 void ULostArkHUD::UpdateBombCooldown(float Percent)
 {
-    if (!Skill_1_CoolDownBar)
+    if (!CanApplyPresentation() || !IsValid(Skill_1_CoolDownBar))
     {
         return;
     }
@@ -83,6 +112,7 @@ void ULostArkHUD::NativeOnInitialized()
 void ULostArkHUD::NativeConstruct()
 {
     Super::NativeConstruct();
+    bPresentationConstructed = true;
 
     // BP_HUD의 기존 2번 아이콘 위에 1번과 같은 스타일의 쿨다운을 추가한다.
     if (IsValid(GrenadeGaugeBar))
@@ -111,6 +141,8 @@ void ULostArkHUD::NativeConstruct()
 
 void ULostArkHUD::NativeDestruct()
 {
+    bPresentationConstructed = false;
+    UnbindWaveProgress();
     StopIdentityPulse();
     Super::NativeDestruct();
 }
@@ -215,13 +247,18 @@ void ULostArkHUD::ConstructIdentityGauge()
 
 void ULostArkHUD::UpdateIdentityGauge(float Percent, bool bFull, bool bInitial)
 {
+    if (!CanApplyPresentation())
+    {
+        return;
+    }
+
     Percent = FMath::IsFinite(Percent) ? FMath::Clamp(Percent, 0.f, 1.f) : 0.f;
     if (UProgressBar* Progress = IdentityProgressBar.Get())
     {
         Progress->SetPercent(Percent);
     }
     OnIdentityGaugeChanged(Percent, bFull, bInitial);
-    if (bFull == bIdentityFull)
+    if (!CanApplyPresentation() || bFull == bIdentityFull)
     {
         return;
     }
@@ -237,7 +274,9 @@ void ULostArkHUD::UpdateIdentityGauge(float Percent, bool bFull, bool bInitial)
     }
 
     StopIdentityPulse();
-    if (UWorld* World = GetWorld(); bFull && IdentitySkullOverlay.IsValid() && IsValid(World))
+    // 초기 연결과 재부착은 현재 상태만 적용하고 충전 연출은 재생하지 않는다.
+    if (UWorld* World = GetWorld(); !bInitial && bFull && IdentitySkullOverlay.IsValid()
+        && IsValid(World))
     {
         IdentityPulseStart = World->GetTimeSeconds();
         World->GetTimerManager().SetTimer(IdentityPulseTimer, this,
@@ -249,7 +288,7 @@ void ULostArkHUD::UpdateIdentityPulse()
 {
     UWorld* World = GetWorld();
     UOverlay* Skull = IdentitySkullOverlay.Get();
-    if (!IsValid(World) || !IsValid(Skull))
+    if (!CanApplyPresentation() || !IsValid(World) || !IsValid(Skull))
     {
         StopIdentityPulse();
         return;
@@ -280,6 +319,11 @@ void ULostArkHUD::StopIdentityPulse()
 
 void ULostArkHUD::UpdateGrenadeCooldown(float Percent)
 {
+    if (!CanApplyPresentation())
+    {
+        return;
+    }
+
     if (UProgressBar* Bar = GrenadeCooldownBar.Get())
     {
         Bar->SetPercent(Percent);
@@ -288,6 +332,11 @@ void ULostArkHUD::UpdateGrenadeCooldown(float Percent)
 
 void ULostArkHUD::UpdatePlayerVitals(float HPPercent, float MPPercent)
 {
+    if (!CanApplyPresentation())
+    {
+        return;
+    }
+
     HPPercent = FMath::IsFinite(HPPercent) ? FMath::Clamp(HPPercent, 0.f, 1.f) : 0.f;
     MPPercent = FMath::IsFinite(MPPercent) ? FMath::Clamp(MPPercent, 0.f, 1.f) : 0.f;
     if (IsValid(HPBar))
