@@ -34,6 +34,7 @@ C++ 중심의 게임플레이 로직 구현과 Blueprint 기반의 콘텐츠 설
 | 1 | BombGun |
 | 2 | Grenade |
 | Z | Identity Skill |
+| X | Identity Skill Gauge Charge (For Text) |
 | T | 자동 이동 |
 
 ## 주요 시스템
