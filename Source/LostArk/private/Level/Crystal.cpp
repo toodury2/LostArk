@@ -14,6 +14,7 @@ ACrystal::ACrystal()
 
 void ACrystal::BeginPlay()
 {
+	CurrentHP = HP;
 	Super::BeginPlay();
 
 	OriginalMeshLocation = CrystalMesh->GetRelativeLocation();
@@ -25,11 +26,16 @@ float ACrystal::TakeDamage(
 	AController* EventInstigator,
 	AActor* DamageCauser)
 {
+	if (IsActorBeingDestroyed())
+	{
+		return 0.f;
+	}
+
 	StartShake();
 
-	HP--;
+	--CurrentHP;
 
-	if (HP <= 0)
+	if (CurrentHP <= 0)
 	{
 		Destroy();
 	}
@@ -40,8 +46,18 @@ float ACrystal::TakeDamage(
 void ACrystal::StartShake()
 {
 	// 연속으로 공격받으면 기존 흔들림 타이머를 지우고 새로 시작한다.
-	GetWorldTimerManager().ClearTimer(ShakeTimerHandle);
 	GetWorldTimerManager().ClearTimer(ShakeEndTimerHandle);
+	if (!FMath::IsFinite(ShakeDuration) || ShakeDuration <= 0.f)
+	{
+		// 종료 타이머가 등록될 수 없으므로 반복 흔들림을 시작하지 않는다.
+		if (GetWorldTimerManager().TimerExists(ShakeTimerHandle))
+		{
+			EndShake();
+		}
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(ShakeTimerHandle);
 
 	GetWorldTimerManager().SetTimer(
 		ShakeTimerHandle,

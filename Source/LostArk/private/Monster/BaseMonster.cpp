@@ -25,6 +25,12 @@ ABaseMonster::ABaseMonster()
 
 	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
 	AIControllerClass = AAIController::StaticClass();
+
+	// Rampage 이동 애니메이션에 필요한 경로 가속도를 기본값으로 제공한다.
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement(); IsValid(Movement))
+	{
+		Movement->GetNavMovementProperties()->bUseAccelerationForPaths = true;
+	}
 }
 
 // Called when the game starts or when spawned
@@ -37,9 +43,6 @@ void ABaseMonster::BeginPlay()
 	currentHP = maxHP;
 
 	FindTarget();
-
-	// Rampage 애님 블루프린트는 가속도를 읽어 이동 모션으로 전환한다.
-	GetCharacterMovement()->GetNavMovementProperties()->bUseAccelerationForPaths = true;
 
 	// 생성 시 서로의 캡슐 이동 검사에서만 제외해 조준과 폭발 판정은 유지한다.
 	UCapsuleComponent* Capsule = GetCapsuleComponent();
@@ -185,7 +188,7 @@ void ABaseMonster::Attack()
 	{
 		const FVector ToTarget = targetPlayer->GetActorLocation() - GetActorLocation();
 		FRotator AttackRotation = FVector(ToTarget.X, ToTarget.Y, 0.0).Rotation();
-		AttackRotation.Yaw += 180.f;
+		AttackRotation.Yaw += MonsterRotationYawOffset;
 		SetActorRotation(AttackRotation);
 	}
 
@@ -362,7 +365,7 @@ void ABaseMonster::MoveToTarget(float DeltaTime)
 	if (!Direction.IsNearlyZero())
 	{
 		FRotator targetRotation = Direction.Rotation();
-		targetRotation.Yaw += 180.f;
+		targetRotation.Yaw += MonsterRotationYawOffset;
 		SetActorRotation(targetRotation);
 	}
 }

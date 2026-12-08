@@ -48,6 +48,19 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
 	UInputAction* ia_Bomb;	
 
+	// 기존 플레이 입력과 같은 IMC에서 지정하는 일회성 입력 액션이다.
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> SlideInputAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> GrenadeInputAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> IdentityInputAction = nullptr;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> AutoMoveInputAction = nullptr;
+
 	UPROPERTY(EditAnywhere, Category = "Move")
 	UNiagaraSystem* MoveClickEffect = nullptr;
 	
@@ -55,14 +68,14 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Move", meta = (ClampMin = "0.0", Units = "s"))
 	float StartDelay = 1.f;
 
-	// 휠 입력 경로의 줌 범위와 입력 단위당 암 길이 변화량이다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm"))
+	// 기존 Blueprint 참조와 저장값의 확인 및 이전을 위해 남겨 둔 설정이다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", AdvancedDisplay, ToolTip = "이전 설정 확인용입니다. 실제 최소 길이는 캐릭터의 Camera Arm Min Length에서 지정합니다."))
 	float WheelZoomMinLength = 500.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", AdvancedDisplay, ToolTip = "이전 설정 확인용입니다. 실제 최대 길이는 캐릭터의 Camera Arm Max Length에서 지정합니다."))
 	float WheelZoomMaxLength = 1200.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", AdvancedDisplay, ToolTip = "이전 설정 확인용입니다. 실제 휠 간격은 캐릭터의 Camera Arm Zoom Step에서 지정합니다."))
 	float WheelZoomStep = 100.f;
 	void OnLeftClick(const FInputActionValue& InputValue);
 

@@ -33,7 +33,7 @@ public:
 	FTimerHandle AttackTimerHandle;
 
 	// 스폰 시 적용할 최대 체력이다.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Stats", meta = (ClampMin = "1.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Stats", meta = (ClampMin = "1.0", ToolTip = "스폰 시 현재 체력에 적용할 최대 체력입니다."))
 	float maxHP = 100.0f;
 
 	// 현재 체력은 피해 처리에서 갱신한다.
@@ -41,16 +41,20 @@ public:
 	float currentHP = 100.0f;
 
 	// 대상과의 거리가 이 범위 안에 들어오면 공격한다.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.0", Units = "cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.0", Units = "cm", ToolTip = "공격 개시와 적중 판정에 사용하는 대상과의 최대 거리입니다."))
 	float attackRange = 150.0f;
 
 	// 공격 적중 노티파이가 실행될 때 적용하는 피해량이다.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.0"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Monster|Attack", meta = (ClampMin = "0.0", ToolTip = "공격 적중 시 대상에게 적용할 피해량입니다."))
 	float attackPoint = 150.0f;
 
 	// 활성 경로가 없을 때 새 추적 요청을 보내는 최소 간격이다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "s"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Movement", meta = (ClampMin = "0.0", Units = "s", ToolTip = "활성 이동 경로가 없을 때 새 추적 요청을 보내기까지의 최소 간격입니다."))
 	double ChaseRequestInterval = 0.25;
+
+	// 추적 방향과 공격 방향에 동일하게 적용하는 모델 방향 보정값이다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Monster|Rotation", meta = (Units = "deg", ToolTip = "모델의 전방 축에 맞추기 위해 이동 방향과 공격 대상 방향에 더하는 Yaw 각도입니다."))
+	float MonsterRotationYawOffset = 180.f;
 
 	UFUNCTION(BlueprintCallable)
 	void ResetAttack();

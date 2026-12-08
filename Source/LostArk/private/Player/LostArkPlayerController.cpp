@@ -14,8 +14,6 @@
 #include "NiagaraFunctionLibrary.h"
 #include "NiagaraSystem.h"
 
-#include "GameFramework/SpringArmComponent.h"
-
 #include "Player/LostArkCharacter.h"
 #include "Monster/BaseMonster.h"
 #include "Components/CapsuleComponent.h"
@@ -54,7 +52,10 @@ void ALostArkPlayerController::BeginPlay()
         if (UEnhancedInputLocalPlayerSubsystem* Subsystem =
             LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>())
         {
-            Subsystem->AddMappingContext(IMC_LostArk, 0);
+            if (IsValid(IMC_LostArk))
+            {
+                Subsystem->AddMappingContext(IMC_LostArk, 0);
+            }
         }
     }
 	// 에디터에서 정한 시작 대기 시간 동안 이동과 슬라이딩을 잠근다.
@@ -65,17 +66,13 @@ void ALostArkPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
-	// 스페이스바로 커서 방향 슬라이딩을 요청한다.
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	// 개발용 아덴 충전 키를 유지한다.
 	if (IsValid(InputComponent))
 	{
-		InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ALostArkPlayerController::OnSlide);
-		InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ALostArkPlayerController::OnGrenade);
-		InputComponent->BindKey(EKeys::Z, IE_Pressed, this, &ALostArkPlayerController::OnPersonalSkill);
-#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
 		InputComponent->BindKey(EKeys::X, IE_Pressed, this, &ALostArkPlayerController::OnFillIdentityGauge);
-#endif
-		InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ALostArkPlayerController::ToggleAutoMove);
 	}
+#endif
 
 	if (UEnhancedInputComponent* EnhancedInput =
 		Cast<UEnhancedInputComponent>(InputComponent))
@@ -85,15 +82,40 @@ void ALostArkPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(ia_LeftClick, ETriggerEvent::Triggered, this, &ALostArkPlayerController::OnLeftClick);
 		EnhancedInput->BindAction(ia_Bomb, ETriggerEvent::Started, this, &ALostArkPlayerController::OnBomb
 		);
+
+		// Pressed 트리거가 발생한 프레임에만 기존 핸들러를 호출한다.
+		if (IsValid(SlideInputAction))
+		{
+			EnhancedInput->BindAction(SlideInputAction.Get(), ETriggerEvent::Triggered, this, &ALostArkPlayerController::OnSlide);
+		}
+		if (IsValid(GrenadeInputAction))
+		{
+			EnhancedInput->BindAction(GrenadeInputAction.Get(), ETriggerEvent::Triggered, this, &ALostArkPlayerController::OnGrenade);
+		}
+		if (IsValid(IdentityInputAction))
+		{
+			EnhancedInput->BindAction(IdentityInputAction.Get(), ETriggerEvent::Triggered, this, &ALostArkPlayerController::OnPersonalSkill);
+		}
+		if (IsValid(AutoMoveInputAction))
+		{
+			EnhancedInput->BindAction(AutoMoveInputAction.Get(), ETriggerEvent::Triggered, this, &ALostArkPlayerController::ToggleAutoMove);
+		}
 	}
 }
 
 bool ALostArkPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	if ((Params.Event == IE_Pressed || Params.Event == IE_DoubleClick)
-		&& Params.Key != EKeys::T && IsAutoMoveActive())
+	if ((Params.Event == IE_Pressed || Params.Event == IE_DoubleClick) && IsAutoMoveActive())
 	{
-		CancelCurrentMove();
+		// 자동 이동 액션에 현재 매핑된 키는 토글 핸들러가 취소 여부를 결정한다.
+		const ULocalPlayer* LocalPlayer = GetLocalPlayer();
+		const UEnhancedInputLocalPlayerSubsystem* Subsystem =
+			LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+		if (!IsValid(Subsystem) || !IsValid(AutoMoveInputAction)
+			|| !Subsystem->QueryKeysMappedToAction(AutoMoveInputAction.Get()).Contains(Params.Key.GetVirtualKey()))
+		{
+			CancelCurrentMove();
+		}
 	}
 
 	return Super::InputKey(Params);
@@ -334,26 +356,10 @@ void ALostArkPlayerController::Move(const FInputActionValue& InputValue)
 
 void ALostArkPlayerController::Zoom(const FInputActionValue& inputValue)
 {
-	float AxisValue = inputValue.Get<float>();
-
-	ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetCharacter());
-	
-	if (!PlayerCharacter)
+	if (ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetCharacter()); IsValid(PlayerCharacter))
 	{
-		return;
+		PlayerCharacter->ApplyCameraZoomInput(inputValue.Get<float>());
 	}
-
-	if (!PlayerCharacter->GetCameraBoom())
-	{
-		return;
-	}
-
-	float newLength =
-		PlayerCharacter->GetCameraBoom()->TargetArmLength
-		+ (-AxisValue * WheelZoomStep);
-
-	newLength = FMath::Clamp(newLength, WheelZoomMinLength, FMath::Max(WheelZoomMinLength, WheelZoomMaxLength));
-	PlayerCharacter->SetCameraArmLength(newLength);
 }
 
 void ALostArkPlayerController::OnBomb()

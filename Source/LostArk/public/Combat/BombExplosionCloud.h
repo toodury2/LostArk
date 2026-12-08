@@ -34,17 +34,17 @@ public:
 	TObjectPtr<UMaterialInterface> CloudMaterial = nullptr;
 
 	// 수평 최대 반경(cm). 각 구름 덩어리가 이 원 안에 들어가도록 배치한다.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ClampMin = "1.0", Units = "cm", ExposeOnSpawn = "true"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ClampMin = "1.0", Units = "cm", ExposeOnSpawn = "true", ToolTip = "구름의 기본 표시 반경입니다. BombGun은 캐릭터의 Bomb Explosion Cloud Range를, Grenade 대체 구름은 Grenade Radius를 전달합니다."))
 	float Radius = 500.f;
 
 	// 팽창과 페이드아웃을 모두 포함한 전체 표시 시간.
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ClampMin = "0.05", Units = "s", ExposeOnSpawn = "true"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ClampMin = "0.05", Units = "s", ExposeOnSpawn = "true", ToolTip = "구름의 기본 표시 시간입니다. BombGun은 Bomb Effect Duration을, Grenade 대체 구름은 Grenade Explosion Cloud Duration을 전달합니다."))
 	float Duration = 1.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ExposeOnSpawn = "true"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ExposeOnSpawn = "true", ToolTip = "구름의 기본 바깥쪽 색상입니다. BombGun은 캐릭터의 Bomb Outer Color를, Grenade 대체 구름은 코드에 지정된 색을 전달합니다."))
 	FLinearColor OuterColor = FLinearColor(1.f, 0.18f, 0.015f, 1.f);
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ExposeOnSpawn = "true"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosion", meta = (ExposeOnSpawn = "true", ToolTip = "구름의 기본 중심 색상입니다. BombGun은 캐릭터의 Bomb Inner Color를, Grenade 대체 구름은 코드에 지정된 색을 전달합니다."))
 	FLinearColor InnerColor = FLinearColor(1.f, 0.85f, 0.035f, 1.f);
 
 protected:

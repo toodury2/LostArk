@@ -58,12 +58,19 @@ public:
 
 	void SetCameraArmLength(float Length);
 
-	// 카메라 암 길이의 하한과 상한이다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm"))
-	float CameraArmMinLength = 300.f;
+	// 휠 입력을 현재 암 길이의 변화량으로 변환한다.
+	void ApplyCameraZoomInput(float AxisValue);
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm"))
+	// 휠 입력과 직접 길이 요청에 적용하는 공통 줌 범위다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", ToolTip = "줌 요청으로 설정할 수 있는 최소 SpringArm 길이입니다."))
+	float CameraArmMinLength = 500.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", ToolTip = "줌 요청으로 설정할 수 있는 최대 SpringArm 길이입니다. 최소 길이보다 작으면 최소 길이를 적용합니다."))
 	float CameraArmMaxLength = 1200.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera|Zoom", meta = (ClampMin = "0", Units = "cm", ToolTip = "휠 입력 한 단위당 변하는 SpringArm 길이입니다. 0이면 휠 줌을 사용하지 않습니다."))
+	float CameraArmZoomStep = 100.f;
+
 	// 오른손 본을 따라가는 장식용 총. 메시와 손잡이 보정값은 Blueprint에서 편집한다.
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Equipment")
 	TObjectPtr<UStaticMeshComponent> GunProp;
@@ -405,7 +412,7 @@ public:
 	float BombCenterBackOffset = 30.f;
 
 	// BombExplosionCloud의 수평 표시 반경(cm). 피해 판정 반경은 변경하지 않는다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb|Visual", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "Bomb Explosion Cloud Range"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb|Visual", meta = (ClampMin = "1.0", Units = "cm", DisplayName = "Bomb Explosion Cloud Range", ToolTip = "BombGun이 구름을 생성할 때 전달하는 표시 반경입니다. 피해 반경은 Bomb Radius에서 조정합니다."))
 	float BombExplosionCloudRange = 500.f;
 
 	// 켜면 폭탄 사용 중 필요한 구름 애셋이 유효할 때 폭발 구름을 생성한다.
@@ -417,14 +424,14 @@ public:
 	TSubclassOf<ABombExplosionCloud> BombCloudEffectClass;
 
 	// 폭발 구름이 생성되어 사라지기까지의 전체 시간.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb|Visual", meta = (ClampMin = "0.05", Units = "s"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb|Visual", meta = (ClampMin = "0.05", Units = "s", ToolTip = "BombGun이 생성한 구름의 전체 표시 시간입니다. 생성 시 구름 액터에 전달합니다."))
 	float BombEffectDuration = 1.f;
 
 	// 구름의 바깥쪽 색상과 중심 색상은 에디터에서 독립적으로 조절한다.
-	UPROPERTY(EditAnywhere, Category = "Bomb|Visual")
+	UPROPERTY(EditAnywhere, Category = "Bomb|Visual", meta = (ToolTip = "BombGun이 생성한 구름 액터에 전달하는 바깥쪽 색상입니다."))
 	FLinearColor BombOuterColor = FLinearColor(1.f, 0.18f, 0.015f, 1.f);
 
-	UPROPERTY(EditAnywhere, Category = "Bomb|Visual")
+	UPROPERTY(EditAnywhere, Category = "Bomb|Visual", meta = (ToolTip = "BombGun이 생성한 구름 액터에 전달하는 중심 색상입니다."))
 	FLinearColor BombInnerColor = FLinearColor(1.f, 0.85f, 0.035f, 1.f);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb", meta = (ClampMin = "0.0", Units = "s"))
@@ -458,7 +465,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0.0"))
 	float GrenadeDamage = 125.f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "1.0", Units = "cm"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "1.0", Units = "cm", ToolTip = "수류탄의 피해 반경입니다. 전용 Niagara가 없어 공유 구름을 생성할 때 구름 표시 반경에도 같은 값을 전달합니다."))
 	float GrenadeRadius = 350.f;
 
 	// 비행 배율을 적용하기 전의 기준 시간이다.
@@ -494,7 +501,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade|Visual", meta = (ClampMin = "1", Units = "cm"))
 	double GrenadeVisualDiameter = 42.0;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade|Visual", meta = (ClampMin = "0.05", Units = "s"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade|Visual", meta = (ClampMin = "0.05", Units = "s", ToolTip = "전용 Niagara가 없어 공유 구름을 생성할 때 전달하는 표시 시간입니다. 전용 Niagara의 수명은 해당 애셋에서 조정합니다."))
 	float GrenadeExplosionCloudDuration = 0.85f;
 	// 캐릭터 블루프린트에서 투척 몽타주와 폭발 이펙트를 지정할 수 있다.
 	UPROPERTY(EditDefaultsOnly, Category = "Grenade|Visual")

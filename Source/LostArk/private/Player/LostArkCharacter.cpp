@@ -443,13 +443,26 @@ void ALostArkCharacter::Tick(float DeltaSeconds)
 
 void ALostArkCharacter::SetCameraArmLength(float Length)
 {
-	if (!CameraBoom)
+	if (!IsValid(CameraBoom) || !FMath::IsFinite(Length)
+		|| !FMath::IsFinite(CameraArmMinLength) || !FMath::IsFinite(CameraArmMaxLength))
 	{
 		return;
 	}
 
-	CameraBoom->TargetArmLength =
-		FMath::Clamp(Length, CameraArmMinLength, FMath::Max(CameraArmMinLength, CameraArmMaxLength));
+	const float MinLength = FMath::Max(0.f, CameraArmMinLength);
+	const float MaxLength = FMath::Max(MinLength, CameraArmMaxLength);
+	CameraBoom->TargetArmLength = FMath::Clamp(Length, MinLength, MaxLength);
+}
+
+void ALostArkCharacter::ApplyCameraZoomInput(float AxisValue)
+{
+	if (!IsValid(CameraBoom) || !FMath::IsFinite(AxisValue) || AxisValue == 0.f
+		|| !FMath::IsFinite(CameraArmZoomStep) || CameraArmZoomStep <= 0.f)
+	{
+		return;
+	}
+
+	SetCameraArmLength(CameraBoom->TargetArmLength - AxisValue * CameraArmZoomStep);
 }
 
 void ALostArkCharacter::Slide()

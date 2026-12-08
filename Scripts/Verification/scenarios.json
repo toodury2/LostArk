@@ -1,0 +1,14 @@
+﻿[
+  {"id":"blueprints","groups":["Blueprint"],"profile":"NullRHI","module":"blueprints","target":"생산 Blueprint 9개","expected":"메모리 컴파일 성공, 생성 클래스·위젯·설정·자산 참조 유효"},
+  {"id":"player-input","groups":["Gameplay"],"profile":"Rendered","module":"input_actions","target":"Chaos / 생산 Pawn과 Controller","expected":"우클릭 이동, 좌클릭 1회 피해, 휠 및 기본 Identity·Slide·AutoMove 입력 반영"},
+  {"id":"monster-dungeon","groups":["Gameplay","HUD"],"profile":"NullRHI","module":"dungeon","target":"Chaos / Crystal·Normal·Named·WaveManager","expected":"설정에 맞춰 생성, 추적·공격·피격·사망, 웨이브 집계 및 완료 GameOver·RESTART"},
+  {"id":"hud-lifecycle","groups":["HUD"],"profile":"NullRHI","module":"hud_lifecycle","target":"TopDownMap / HUD A2","expected":"초기 HUD 소유권, HP·아덴 표시, 분리 중 업데이트 차단, 재부착 동기화, 반복 재빙의 및 이전 HUD 구독 해제"},
+  {"id":"death-restart","groups":["Gameplay","HUD"],"profile":"NullRHI","module":"hud_results","target":"TopDownMap / HUD B2 사망 결과 화면","expected":"사망 포즈 고정, 단일 결과 화면, Chaos로 RESTART, 새 Pawn·Controller·HUD와 아덴 유지"},
+  {"id":"gameover-quit","groups":["HUD"],"profile":"NullRHI","module":"hud_results","target":"TopDownMap / HUD B2 QUIT","expected":"사망 결과 위젯의 QUIT로 PIE 종료"},
+  {"id":"hud-exit","groups":["HUD"],"profile":"NullRHI","module":"hud_results","target":"TopDownMap / HUD Exit","expected":"기존 Exit 버튼으로 PIE 종료"},
+  {"id":"bomb-hud","groups":["Gameplay","HUD"],"profile":"NullRHI","module":"skills","target":"TopDownMap / BombGun A2","expected":"설정된 MP 소비 및 재생, 쿨다운, HUD 분리 중 표시 동결, 재부착 후 동기화"},
+  {"id":"grenade-hud","groups":["Gameplay","HUD"],"profile":"Rendered","module":"skills","target":"TopDownMap / Grenade A2","expected":"렌더링 PIE에서 기존 키로 사용, 설정된 MP 소비, 분리·재부착과 쿨다운, 키 유지 중 재실행 없음"},
+  {"id":"explosion-damage","groups":["Gameplay"],"profile":"Rendered","module":"explosion_damage","target":"Chaos / BombGun 및 Grenade","expected":"설정 반경 내부 표적에 폭발별 피해 한 번, 외부 표적에 피해 없음"},
+  {"id":"explosion-visuals","groups":["Gameplay"],"profile":"Manual","target":"BombGun·Grenade 렌더링","expected":"구름 및 전용 Niagara와 대체 효과의 화면 구분, 색상·반경·지속 확인"},
+  {"id":"legacy-hud-layout","groups":["HUD"],"profile":"Manual","target":"HUD A1/B1 레이아웃","expected":"기준 화면과 미니맵·몬스터 표시·GameOver 배치, 마스크 및 시각 표현 비교"}
+]

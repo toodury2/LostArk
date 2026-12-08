@@ -44,7 +44,7 @@ private:
 	bool bCanFinishWave = false;
 
 	// 웨이브마다 레벨에 CrystalSpawnPoints 항목이 필요하다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (AllowPrivateAccess = "true", ClampMin = "1"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Spawn", meta = (AllowPrivateAccess = "true", ClampMin = "1", ToolTip = "던전의 전체 웨이브 수입니다. 웨이브마다 Crystal Spawn Points 항목이 필요합니다."))
 	int32 FinalWave = 3;
 
 public:
@@ -56,7 +56,7 @@ public:
 	TSubclassOf<UUserWidget> GameOverWidgetClass;
 
 public:
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	UPROPERTY(EditAnywhere, Category = "Spawn", meta = (ClampMin = "0", ToolTip = "각 웨이브에서 생성할 일반 몬스터 수입니다. 0이면 일반 몬스터를 생성하지 않습니다."))
 	int32 MaxNormalMonsterCount = 5;
 
 	UPROPERTY()
@@ -66,7 +66,7 @@ public:
 	ULostArkHUD* LostArkHUD = nullptr;
 
 	// 최종 웨이브에서 생성하는 희귀 몬스터 수다.
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	UPROPERTY(EditAnywhere, Category = "Spawn", meta = (ClampMin = "0", ToolTip = "최종 웨이브에 추가하는 희귀 몬스터 수입니다. 0이면 추가하지 않습니다."))
 	int32 NamedNormalMonsterCount = 1;
 
 	UPROPERTY(EditAnywhere, Category = "Chaos")
@@ -88,7 +88,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Spawn")
 	TSubclassOf<ABaseMonster> NamedMonsterClass;
 
-	UPROPERTY(EditAnywhere, Category = "Spawn")
+	UPROPERTY(EditAnywhere, Category = "Spawn", meta = (ClampMin = "0.0", Units = "cm", ToolTip = "Crystal 위치를 기준으로 X축과 Y축 각각에 적용하는 최대 스폰 오프셋입니다."))
 	float MonsterSpawnRadius = 500.f;
 
 	// 플레이 중 집계한 처치 수이며 HUD가 이 값을 표시한다.
