@@ -562,7 +562,7 @@ private:
 	FVector SlideDirection = FVector::ZeroVector;
 	// 슬라이딩 중 직선 경로가 NavMesh 밖으로 나가는지 확인할 기준점.
 	FVector SlideNavLocation = FVector::ZeroVector;
-	float SlideRemainingDistance = 0.f;
+	float SlideRemainingDistance =	0.f;
 	float SlideRemainingTime = 0.f;
 	float SlideSpeed = 0.f;
 	bool bActionLocked = false;

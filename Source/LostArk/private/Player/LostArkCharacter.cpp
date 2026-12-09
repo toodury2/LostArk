@@ -418,11 +418,55 @@ void ALostArkCharacter::Tick(float DeltaSeconds)
 		const float SafeStepDistance = bNavBlocked
 			? FMath::Clamp(FVector::Dist2D(SlideNavLocation, NavHit) - 2.f, 0.f, StepDistance)
 			: StepDistance;
+
+		const UCharacterMovementComponent* Movement = GetCharacterMovement();
+		// 먼저 XY로 스윕하고, 보행 가능한 경사에 닿았을 때만 남은 XY 이동에 오르막 높이를 더한다.
+		const FVector Before = GetActorLocation();
 		FHitResult Hit;
 		AddActorWorldOffset(SlideDirection * SafeStepDistance, true, &Hit);
-		SlideNavLocation += SlideDirection * SafeStepDistance;
+		if (IsValid(Movement) && Hit.IsValidBlockingHit() && Movement->IsWalkable(Hit))
+		{
+			const float DistanceMoved = FVector::Dist2D(Before, GetActorLocation());
+			const FVector RemainingXY = SlideDirection * FMath::Max(0.f, SafeStepDistance - DistanceMoved);
+			const FVector FloorNormal = Hit.ImpactNormal;
+			const float Rise = -FVector::DotProduct(FloorNormal, RemainingXY) / FloorNormal.Z;
+			if (Rise > 0.f)
+			{
+				AddActorWorldOffset(RemainingXY + FVector(0.f, 0.f, Rise), true, &Hit);
+			}
+		}
+
+		// 실제로 도달한 XY 위치에서 보행 가능 바닥을 찾아 캡슐의 Z만 보정한다.
+		const FVector AfterHorizontalMove = GetActorLocation();
+		const float DistanceMoved = FVector::Dist2D(Before, AfterHorizontalMove);
+		const UCapsuleComponent* Capsule = GetCapsuleComponent();
+		if (DistanceMoved > 0.f && IsValid(Movement) && IsValid(Capsule))
+		{
+			const float StepHeight = Movement->MaxStepHeight;
+			const float MinFloorGap = UCharacterMovementComponent::MIN_FLOOR_DIST;
+			const float MaxFloorGap = UCharacterMovementComponent::MAX_FLOOR_DIST;
+			const float FloorGap = (MinFloorGap + MaxFloorGap) * 0.5f;
+			const float SearchDistance = 2.f * StepHeight + MaxFloorGap;
+			// 오르막에서도 캡슐이 바닥에 파묻힌 위치에서 검사를 시작하지 않도록 위에서 탐색한다.
+			const FVector ProbeLocation = AfterHorizontalMove + FVector(0.f, 0.f, StepHeight);
+			FFindFloorResult Floor;
+			Movement->ComputeFloorDist(ProbeLocation, SearchDistance, SearchDistance,
+				Floor, Capsule->GetScaledCapsuleRadius());
+			if (Floor.IsWalkableFloor() && Floor.GetDistanceToFloor() >= 0.f)
+			{
+				const float ProjectedGap = Floor.GetDistanceToFloor() - StepHeight;
+				const float HeightAdjustment = FloorGap - ProjectedGap;
+				if ((ProjectedGap < MinFloorGap || ProjectedGap > MaxFloorGap)
+					&& FMath::Abs(HeightAdjustment) <= StepHeight)
+				{
+					AddActorWorldOffset(FVector(0.f, 0.f, HeightAdjustment), true);
+				}
+			}
+		}
+
+		SlideNavLocation += GetActorLocation() - Before;
 		SlideRemainingTime -= StepTime;
-		SlideRemainingDistance -= StepDistance;
+		SlideRemainingDistance -= DistanceMoved;
 		if (bNavBlocked || Hit.bBlockingHit || SlideRemainingTime <= KINDA_SMALL_NUMBER || SlideRemainingDistance <= KINDA_SMALL_NUMBER)
 		{
 			EnableMovement();
