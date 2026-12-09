@@ -209,3 +209,177 @@ C++ 중심의 게임플레이 로직과 Blueprint 기반의 콘텐츠 설정을 
 | 던전 클리어 | 던전 클리어 시 결과 화면 출력 |
 | 게임 재시작 | RESTART 버튼을 통한 게임 재시작 |
 | 게임 종료 | EXIT 버튼을 통한 게임 종료 |
+
+## 4. 외부 애셋 및 의존성
+
+### 4.1. 필수 외부 애셋
+
+본 프로젝트는 Epic Games의 Fab에서 제공하는 외부 애셋을 사용하고 있습니다.
+
+일부 외부 애셋은 저장소 용량 관리 및 불필요한 대용량 파일 업로드 방지를 위해 Git 추적 대상에서 제외되어 있습니다.
+
+프로젝트를 정상적으로 실행하려면 다음 애셋을 별도로 설치해야 합니다.
+
+| 애셋 | 설치 경로 | 사용 목적 |
+|---|---|---|
+| Paragon: Rampage | `Content/ParagonRampage/` | 몬스터 모델, 스켈레톤 및 애니메이션 |
+| Temples of Cambodia | `Content/TemplesOfCambodia/` | 카오스 던전 환경, 건축물 및 지형 오브젝트 |
+
+### 4.2. Git 추적 제외 애셋
+
+다음 외부 애셋은 `.gitignore`를 통해 Git 추적 대상에서 제외되어 있습니다.
+
+| 애셋 | 제외 경로 |
+|---|---|
+| Paragon: Rampage | `Content/ParagonRampage/` |
+| Paragon: Twinblast | `Content/ParagonTwinblast/` |
+| Paragon: Murdock | `Content/ParagonMurdock/` |
+| Temples of Cambodia | `Content/TemplesOfCambodia/` |
+
+Git 추적 제외 애셋 중 프로젝트에서 참조하는 애셋은 별도로 설치해야 합니다.
+
+### 4.3. 외부 애셋 설치 방법
+
+1. Epic Games Launcher를 실행합니다.
+2. Unreal Engine의 Fab 라이브러리로 이동합니다.
+3. 필요한 외부 애셋을 검색합니다.
+4. Add to Project를 선택합니다.
+5. LostArk 프로젝트를 선택하여 애셋을 추가합니다.
+6. 프로젝트의 Content 디렉터리에 애셋이 정상적으로 설치되었는지 확인합니다.
+
+외부 애셋의 경로가 기존 프로젝트의 참조 경로와 일치해야 합니다.
+
+## 5. 프로젝트 설치 및 실행 방법
+
+### 5.1. 사전 설치 요구 사항
+
+| 항목 | 요구 사항 |
+|---|---|
+| Operating System | Windows 64-bit |
+| Game Engine | Unreal Engine 5.8 |
+| IDE | Visual Studio 2026 또는 호환되는 JetBrains Rider |
+| Compiler | MSVC C++ Toolchain |
+| Version Control | Git |
+| Large File Management | Git LFS |
+| Asset Management | Epic Games Launcher, Fab |
+
+### 5.2. Git LFS
+
+본 프로젝트는 Unreal Engine의 대용량 바이너리 애셋을 관리하기 위해 Git LFS를 사용합니다.
+
+| 파일 형식 | 설명 |
+|---|---|
+| `.uasset` | Unreal Engine 애셋 파일 |
+| `.umap` | Unreal Engine 레벨 파일 |
+
+GitHub의 Download ZIP 기능을 사용할 경우 Git LFS 설정에 따라 실제 애셋 대신 포인터 파일이 다운로드될 수 있습니다.
+
+따라서 정상적인 프로젝트 다운로드를 위해 Git Clone을 권장합니다.
+
+### 5.3. 프로젝트 다운로드
+
+Git LFS를 초기화합니다.
+
+```bash
+git lfs install
+```
+
+GitHub 저장소를 Clone합니다.
+
+```bash
+git clone https://github.com/toodury2/LostArk.git
+```
+
+프로젝트 디렉터리로 이동합니다.
+
+```bash
+cd LostArk
+```
+
+Git LFS로 관리되는 애셋을 다운로드합니다.
+
+```bash
+git lfs pull
+```
+
+### 5.4. 프로젝트 초기 설정
+
+| 순서 | 작업 | 설명 |
+|---|---|---|
+| 1 | 엔진 설치 | Unreal Engine 5.8 설치 |
+| 2 | 프로젝트 다운로드 | Git Clone을 통한 프로젝트 다운로드 |
+| 3 | LFS 다운로드 | Git LFS 애셋 다운로드 |
+| 4 | 외부 애셋 설치 | 필수 Fab 애셋 설치 |
+| 5 | 엔진 버전 확인 | LostArk.uproject의 엔진 버전 확인 |
+| 6 | 프로젝트 파일 생성 | Generate Visual Studio project files 실행 |
+| 7 | C++ 빌드 | Development Editor / Win64 구성으로 빌드 |
+| 8 | 에디터 실행 | Unreal Editor 실행 |
+| 9 | 레벨 실행 | Chaos 레벨을 열고 Play 실행 |
+
+### 5.5. 프로젝트 실행 레벨
+
+| 항목 | 경로 |
+|---|---|
+| Project File | `LostArk.uproject` |
+| Chaos Dungeon | `Content/Blueprints/Map/Chaos.umap` |
+
+## 6. 프로젝트 관리 및 주의사항
+
+### 6.1. Git 추적 제외 항목
+
+자동 생성 파일, 빌드 결과물, 캐시 파일 및 일부 외부 애셋은 Git 추적 대상에서 제외합니다.
+
+| 항목 | 제외 목적 |
+|---|---|
+| `.vs/` | Visual Studio 캐시 |
+| `.idea/` | JetBrains Rider 프로젝트 설정 및 캐시 |
+| `Binaries/` | 컴파일된 바이너리 |
+| `Build/` | 프로젝트 빌드 관련 파일 |
+| `Intermediate/` | 중간 빌드 결과물 |
+| `DerivedDataCache/` | Unreal Engine 애셋 캐시 |
+| `Saved/` | 로그, 자동 저장 및 로컬 데이터 |
+| `*.sln` | 자동 생성되는 솔루션 파일 |
+| 일부 외부 애셋 | 대용량 외부 콘텐츠 관리 |
+
+자동 생성 파일은 프로젝트 파일 생성 및 빌드 과정에서 다시 생성됩니다.
+
+### 6.2. 엔진 버전 관리
+
+본 프로젝트는 Unreal Engine 5.8을 기준으로 개발합니다.
+
+`LostArk.uproject`의 EngineAssociation 설정은 다음과 같습니다.
+
+```json
+"EngineAssociation": "5.8"
+```
+
+다른 버전의 Unreal Engine을 사용할 경우 C++ 모듈, Blueprint 및 외부 애셋의 호환성 문제가 발생할 수 있습니다.
+
+### 6.3. 프로젝트 실행 시 주의사항
+
+| 문제 | 해결 방법 |
+|---|---|
+| 레벨 파일 로드 실패 | Git LFS 다운로드 여부 확인 |
+| 외부 애셋 로드 실패 | 필수 Fab 애셋 설치 여부 및 경로 확인 |
+| C++ 모듈 버전 불일치 | 프로젝트 파일 재생성 및 C++ 재빌드 |
+| Live Coding 빌드 충돌 | Unreal Editor 종료 후 외부 IDE에서 빌드 |
+| 엔진 버전 불일치 | Unreal Engine 5.8 연결 설정 확인 |
+| Blueprint 참조 오류 | 관련 C++ 모듈 및 외부 애셋 복구 |
+| 플러그인 로드 실패 | 플러그인 설치 여부 및 엔진 호환성 확인 |
+
+외부 애셋이 누락되거나 Blueprint 참조 오류가 발생한 상태에서는 레벨 및 Blueprint를 저장하지 않도록 주의합니다. 누락된 애셋을 먼저 복구한 후 프로젝트를 다시 실행해야 합니다.
+
+### 6.4. 여러 개발 환경에서 작업하는 경우
+
+서로 다른 컴퓨터에서 프로젝트를 개발하는 경우 Git을 통해 최신 프로젝트 상태를 유지합니다.
+
+| 작업 시점 | 작업 내용 |
+|---|---|
+| 최초 다운로드 | Git Clone 및 Git LFS Pull |
+| 작업 시작 전 | Fetch 및 Pull |
+| 작업 진행 중 | C++ 개발 및 Blueprint 수정 |
+| 작업 종료 전 | Unreal Editor Save All |
+| 작업 종료 후 | Git Commit 및 Push |
+| 다른 컴퓨터에서 작업 시작 | 최신 커밋 확인 및 Pull |
+
+Git 추적 대상에서 제외된 외부 애셋은 각 개발 환경에 별도로 설치해야 합니다.
