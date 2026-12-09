@@ -18,8 +18,6 @@
 #include "Monster/BaseMonster.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
-#include "InputKeyEventArgs.h"
-#include "Navigation/PathFollowingComponent.h"
 
 ALostArkPlayerController::ALostArkPlayerController()
 {
@@ -103,58 +101,60 @@ void ALostArkPlayerController::SetupInputComponent()
 	}
 }
 
-bool ALostArkPlayerController::InputKey(const FInputKeyEventArgs& Params)
-{
-	if ((Params.Event == IE_Pressed || Params.Event == IE_DoubleClick) && IsAutoMoveActive())
-	{
-		// 자동 이동 액션에 현재 매핑된 키는 토글 핸들러가 취소 여부를 결정한다.
-		const ULocalPlayer* LocalPlayer = GetLocalPlayer();
-		const UEnhancedInputLocalPlayerSubsystem* Subsystem =
-			LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
-		if (!IsValid(Subsystem) || !IsValid(AutoMoveInputAction)
-			|| !Subsystem->QueryKeysMappedToAction(AutoMoveInputAction.Get()).Contains(Params.Key.GetVirtualKey()))
-		{
-			CancelCurrentMove();
-		}
-	}
-
-	return Super::InputKey(Params);
-}
-
-bool ALostArkPlayerController::IsAutoMoveActive() const
-{
-	if (!AutoMoveRequestId.IsValid())
-	{
-		return false;
-	}
-
-	const UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>();
-	return IsValid(PathFollowing) && PathFollowing->GetStatus() != EPathFollowingStatus::Idle
-		&& PathFollowing->GetCurrentRequestId() == AutoMoveRequestId;
-}
-
 void ALostArkPlayerController::ToggleAutoMove()
 {
-	if (IsAutoMoveActive())
+	if (GetWorldTimerManager().IsTimerActive(AutoMoveTimerHandle))
 	{
 		CancelCurrentMove();
 		return;
 	}
 
 	const ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetPawn());
-	FVector Destination;
-	if (!bCanMove || !IsValid(PlayerCharacter) || PlayerCharacter->IsActionLocked()
-		|| PlayerCharacter->IsMovementLocked() || !GetMouseWorldLocation(Destination))
+	if (!bCanMove || !IsValid(PlayerCharacter) || PlayerCharacter->IsDead())
 	{
 		return;
 	}
 
-	// 누른 순간의 커서 지점으로 경로를 한 번만 요청한다.
-	UAIBlueprintHelperLibrary::SimpleMoveToLocation(this, Destination);
-	const UPathFollowingComponent* PathFollowing = FindComponentByClass<UPathFollowingComponent>();
-	if (IsValid(PathFollowing) && PathFollowing->GetStatus() != EPathFollowingStatus::Idle)
+	// 활성 중에만 주기적으로 커서를 확인해 경로 요청 빈도를 제한한다.
+	constexpr float TargetUpdateInterval = 0.1f;
+	GetWorldTimerManager().SetTimer(AutoMoveTimerHandle, this,
+		&ALostArkPlayerController::UpdateAutoMove, TargetUpdateInterval, true);
+	UpdateAutoMove();
+}
+
+void ALostArkPlayerController::UpdateAutoMove()
+{
+	const ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetPawn());
+	if (!IsValid(PlayerCharacter) || PlayerCharacter->IsDead())
 	{
-		AutoMoveRequestId = PathFollowing->GetCurrentRequestId();
+		CancelCurrentMove();
+		return;
+	}
+
+	// 행동 중에는 기존 이동 잠금을 따르고 해제되면 커서 추적을 재개한다.
+	if (!bCanMove || PlayerCharacter->IsActionLocked() || PlayerCharacter->IsMovementLocked())
+	{
+		LastAutoMoveDestination.Reset();
+		return;
+	}
+
+	FVector Destination;
+	if (!GetMouseWorldLocation(Destination))
+	{
+		if (LastAutoMoveDestination.IsSet())
+		{
+			StopMovement();
+			LastAutoMoveDestination.Reset();
+		}
+		return;
+	}
+
+	// 같은 지점에 도착하면 대기하고, 커서가 다른 지점을 가리킬 때 새 경로를 요청한다.
+	constexpr float DestinationTolerance = 10.f;
+	if (!LastAutoMoveDestination.IsSet() || !Destination.Equals(LastAutoMoveDestination.GetValue(), DestinationTolerance))
+	{
+		LastAutoMoveDestination = Destination;
+		UAIBlueprintHelperLibrary::SimpleMoveToLocation(this, Destination);
 	}
 }
 
@@ -191,6 +191,7 @@ bool ALostArkPlayerController::ShowGameOver(TSubclassOf<UUserWidget> WidgetClass
 		return false;
 	}
 
+	CancelCurrentMove();
 	GameOverWidget->AddToViewport(GameOverZOrder);
 	SetShowMouseCursor(true);
 	FInputModeUIOnly InputMode;
@@ -207,6 +208,7 @@ void ALostArkPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		GameOverWidget = nullptr;
 	}
 	GetWorldTimerManager().ClearTimer(MoveLockTimerHandle);
+	GetWorldTimerManager().ClearTimer(AutoMoveTimerHandle);
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -260,7 +262,8 @@ void ALostArkPlayerController::OnLeftClick(const FInputActionValue& InputValue)
 		return;
 	}
 
-	CancelCurrentMove();
+	LastAutoMoveDestination.Reset();
+	StopMovement();
 
 	FVector Direction =
 		Hit.ImpactPoint - PlayerCharacter->GetActorLocation();
@@ -282,7 +285,7 @@ void ALostArkPlayerController::OnLeftClick(const FInputActionValue& InputValue)
 
 void ALostArkPlayerController::Move(const FInputActionValue& InputValue)
 {
-	if (!bCanMove || IsAutoMoveActive()) { return; }
+	if (!bCanMove || GetWorldTimerManager().IsTimerActive(AutoMoveTimerHandle)) { return; }
 	UE_LOG(LogTemp, Log,
 		TEXT("Move input / Value=%f"),
 		InputValue.Get<float>());
@@ -400,7 +403,8 @@ void ALostArkPlayerController::OnBomb()
 		return;
 	}
 
-	CancelCurrentMove();
+	LastAutoMoveDestination.Reset();
+	StopMovement();
 
 	LostArkCharacter->BombAttack(Hit);
 }
@@ -444,7 +448,8 @@ void ALostArkPlayerController::OnPersonalSkill()
 
 void ALostArkPlayerController::CancelCurrentMove()
 {
-	AutoMoveRequestId = FAIRequestID::InvalidRequest;
+	GetWorldTimerManager().ClearTimer(AutoMoveTimerHandle);
+	LastAutoMoveDestination.Reset();
 	StopMovement();
 }
 

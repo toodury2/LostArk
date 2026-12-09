@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
-#include "AITypes.h"
 
 class UInputMappingContext;
 class UInputAction;
@@ -31,8 +30,6 @@ public:
 	virtual void SetupInputComponent() override;
 	// 레벨에 지정된 결과 화면을 로컬 플레이어에게 표시한다.
 	bool ShowGameOver(TSubclassOf<UUserWidget> WidgetClass);
-	// 새 버튼 입력으로 자동 이동을 취소하고 기존 입력 처리로 넘긴다.
-	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	FORCEINLINE UInputMappingContext* GetIMC() const { return IMC_LostArk; }
 
@@ -109,10 +106,11 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UUserWidget> GameOverWidget;
 
-	// T로 보낸 경로 요청만 추적해 우클릭 이동과 구분한다.
-	FAIRequestID AutoMoveRequestId;
-	bool IsAutoMoveActive() const;
+	// T 토글 상태는 경로가 끝나도 유지하며, 활성 중에만 커서 목적지를 확인한다.
+	FTimerHandle AutoMoveTimerHandle;
+	TOptional<FVector> LastAutoMoveDestination;
 	void ToggleAutoMove();
+	void UpdateAutoMove();
 
 	// 시작 대기 중에만 사용하는 이동 잠금과 해제 타이머.
 	bool bCanMove = true;

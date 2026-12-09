@@ -93,11 +93,17 @@ def run(s, _):
     yield from until(lambda: planar(pawn.get_actor_location(), origin) > 20, 3, "AutoMove 이동 미관측")
     s.key(pc, "T", False)
     moving = pawn.get_actor_location()
-    yield from until(lambda: planar(pawn.get_actor_location(), moving) > 3, 2, "키를 놓자 AutoMove가 중단됨")
-    s.key(pc, "LeftMouseButton")
+    yield from until(lambda: planar(pawn.get_actor_location(), moving) > 80, 3, "키를 놓자 AutoMove가 중단됨")
+    capsule = pawn.get_component_by_class(u.CapsuleComponent)
+    s.aim(pc, origin - u.Vector(0, 0, capsule.get_scaled_capsule_half_height()))
+    previous_distance = planar(pawn.get_actor_location(), origin)
+    yield from until(lambda: planar(pawn.get_actor_location(), origin) < previous_distance - 10,
+                     3, "AutoMove가 이동한 커서를 따라 방향을 바꾸지 않음")
+    s.key(pc, "T")
     yield .14
-    s.key(pc, "LeftMouseButton", False)
+    s.key(pc, "T", False)
     rest = pawn.get_actor_location()
-    yield .25
-    require(planar(pawn.get_actor_location(), rest) < 5, "좌클릭의 AutoMove 취소 미반영")
+    s.ground(pc, pawn)
+    yield .5
+    require(planar(pawn.get_actor_location(), rest) < 5, "두 번째 T 입력 후에도 AutoMove가 계속됨")
     return "Slide·우클릭·좌클릭·휠·Identity·AutoMove"

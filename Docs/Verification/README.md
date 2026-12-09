@@ -32,7 +32,7 @@ Windows PowerShell에서 프로젝트 루트를 열어 실행한다. 에디터�
 | ID | 검증 내용 | 재사용 근거 |
 |---|---|---|
 | blueprints | BP_HUD, BP_GameOver, BP_LostArkCharacter, BP_LostArkPlayerController, BP_WaveManager, BP_LostArkGameMode, BP_NormalMonster, BP_RareMonster, BP_Crystal. 생성 클래스, 위젯 타입, CDO 참조와 유한 기본값을 확인한다. | A2 `verify.py`, `inspect_bp.py`, 책임 분리 `verify.py`의 메모리 컴파일 및 위젯 트리 |
-| player-input | 렌더링 PIE의 기본 우클릭, 좌클릭 피해, Slide, 휠, Identity 소모·홀드 및 AutoMove 취소 | `InputResponsibilityPIE.py` 및 책임 분리 후속 바닥 트레이스와 이동 샘플 |
+| player-input | 렌더링 PIE의 기본 우클릭, 좌클릭 피해, Slide, 휠, Identity 소모·홀드, T 자동 이동의 커서 추적과 재입력 해제 | `InputResponsibilityPIE.py` 및 책임 분리 후속 바닥 트레이스와 이동 샘플 |
 | monster-dungeon | Normal·Named 추적/공격/피해/사망, Crystal, 웨이브 생성과 처치, HUD 진척, GameOver와 RESTART | Chaos 안정화 `verify_final.py`, A2 웨이브 검증 |
 | hud-lifecycle | HUD 생성·소유권, HP 감소·회복, 아덴과 웨이브 표시, 분리 중 상태 진행 및 표시 고정, 반복 재부착·재빙의, 이전 HUD 구독 해제 | A2 `verify.py`: lifecycle 경로 |
 | death-restart / gameover-quit / hud-exit | 기존 사망 포즈, GameOver, RESTART의 Chaos 이동·새 Pawn/Controller/HUD·아덴 유지, QUIT 및 Exit | B2 `pie_retry.py`, 사망·QUIT 확인 스크립트, A2 |
