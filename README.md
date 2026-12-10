@@ -383,3 +383,9 @@ git lfs pull
 | 다른 컴퓨터에서 작업 시작 | 최신 커밋 확인 및 Pull |
 
 Git 추적 대상에서 제외된 외부 애셋은 각 개발 환경에 별도로 설치해야 합니다.
+
+## 포트폴리오 영상
+
+[![LostArk Clone Portfolio](https://img.youtube.com/vi/PdeH-wIFTik/hqdefault.jpg)](https://www.youtube.com/watch?v=PdeH-wIFTik)
+
+이미지를 클릭하면 포트폴리오 영상으로 이동합니다.
