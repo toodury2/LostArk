@@ -23,7 +23,15 @@ Thumbs.db
 # Fab / Marketplace Assets
 Content/ParagonRampage/
 Content/ParagonTwinblast/
-Content/ParagonMurdock/
+# Keep the project-generated identity shockwave mask at Niagara's existing reference path.
+Content/ParagonMurdock/*
+!Content/ParagonMurdock/FX/
+Content/ParagonMurdock/FX/*
+!Content/ParagonMurdock/FX/Textures/
+Content/ParagonMurdock/FX/Textures/*
+!Content/ParagonMurdock/FX/Textures/Masks/
+Content/ParagonMurdock/FX/Textures/Masks/*
+!Content/ParagonMurdock/FX/Textures/Masks/T_Shockwave.uasset
 Content/ParagonSevarog/
 Content/TemplesOfCambodia/
 
