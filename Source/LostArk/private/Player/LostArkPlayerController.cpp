@@ -79,6 +79,8 @@ void ALostArkPlayerController::SetupInputComponent()
 		EnhancedInput->BindAction(ia_MouseWheel, ETriggerEvent::Triggered, this, &ALostArkPlayerController::Zoom);
 		EnhancedInput->BindAction(ia_LeftClick, ETriggerEvent::Triggered, this, &ALostArkPlayerController::OnLeftClick);
 		EnhancedInput->BindAction(ia_Bomb, ETriggerEvent::Started, this, &ALostArkPlayerController::OnBomb
+			
+		
 		);
 
 		// Pressed 트리거가 발생한 프레임에만 기존 핸들러를 호출한다.
@@ -97,6 +99,13 @@ void ALostArkPlayerController::SetupInputComponent()
 		if (IsValid(AutoMoveInputAction))
 		{
 			EnhancedInput->BindAction(AutoMoveInputAction.Get(), ETriggerEvent::Triggered, this, &ALostArkPlayerController::ToggleAutoMove);
+		}
+		// RapidFire 입력 시작 및 종료 처리
+		if (IsValid(RapidFireAction))
+		{
+			EnhancedInput->BindAction(RapidFireAction.Get(), ETriggerEvent::Started, this, &ALostArkPlayerController::OnRapidFireStarted);
+			EnhancedInput->BindAction(RapidFireAction.Get(), ETriggerEvent::Completed, this, &ALostArkPlayerController::OnRapidFireStopped);
+			EnhancedInput->BindAction(RapidFireAction.Get(), ETriggerEvent::Canceled, this, &ALostArkPlayerController::OnRapidFireStopped);
 		}
 	}
 }
@@ -516,3 +525,22 @@ bool ALostArkPlayerController::GetBombHitFromRay(const FVector& TraceStart, cons
 	}
 	return true;
 }
+
+// Started에서만 요청하므로 시간 만료 후 누른 채로 재시작하지 않는다.
+void ALostArkPlayerController::OnRapidFireStarted()
+{
+	if (ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetPawn()); IsValid(PlayerCharacter))
+	{
+		PlayerCharacter->StartRapidFire();
+	}
+}
+
+// 입력 완료와 취소를 동일한 종료 경로로 전달한다.
+void ALostArkPlayerController::OnRapidFireStopped()
+{
+	if (ALostArkCharacter* PlayerCharacter = Cast<ALostArkCharacter>(GetPawn()); IsValid(PlayerCharacter))
+	{
+		PlayerCharacter->StopRapidFire();
+	}
+}
+

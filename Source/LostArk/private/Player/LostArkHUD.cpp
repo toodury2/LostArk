@@ -109,6 +109,7 @@ void ULostArkHUD::NativeOnInitialized()
     }
 }
 
+// 디자이너에 배치된 2번 게이지와 런타임 3번 게이지를 각각 한 번만 연결한다.
 void ULostArkHUD::NativeConstruct()
 {
     Super::NativeConstruct();
@@ -118,25 +119,46 @@ void ULostArkHUD::NativeConstruct()
     if (IsValid(GrenadeGaugeBar))
     {
         GrenadeCooldownBar = GrenadeGaugeBar.Get();
-        return;
+    }
+    else if (!GrenadeCooldownBar.IsValid())
+    {
+        GrenadeCooldownBar = CreateSkillCooldownBar(1);
     }
 
+    if (!RapidFireCooldownBar.IsValid())
+    {
+        RapidFireCooldownBar = CreateSkillCooldownBar(2);
+    }
+}
+
+// 기존 2번 슬롯의 대체 게이지 생성 방식을 공유해 채움 방향과 색상을 일치시킨다.
+UProgressBar* ULostArkHUD::CreateSkillCooldownBar(int32 SlotIndex)
+{
     UPanelWidget* SkillGroup = Cast<UPanelWidget>(GetWidgetFromName(TEXT("SkillBoxLeft")));
-    UBorder* SecondSlot = IsValid(SkillGroup) ? Cast<UBorder>(SkillGroup->GetChildAt(1)) : nullptr;
-    UOverlay* SlotOverlay = IsValid(SecondSlot) ? Cast<UOverlay>(SecondSlot->GetContent()) : nullptr;
-    if (!GrenadeCooldownBar.IsValid() && IsValid(SlotOverlay) && IsValid(WidgetTree) && IsValid(Skill_1_CoolDownBar))
+    UBorder* SkillBorder = IsValid(SkillGroup) ? Cast<UBorder>(SkillGroup->GetChildAt(SlotIndex)) : nullptr;
+    UOverlay* SlotOverlay = IsValid(SkillBorder) ? Cast<UOverlay>(SkillBorder->GetContent()) : nullptr;
+    if (IsValid(SlotOverlay) && IsValid(WidgetTree) && IsValid(Skill_1_CoolDownBar))
     {
         UProgressBar* Bar = WidgetTree->ConstructWidget<UProgressBar>();
+        if (!IsValid(Bar)) { return nullptr; }
         Bar->SetWidgetStyle(Skill_1_CoolDownBar->GetWidgetStyle());
         Bar->SetBarFillType(Skill_1_CoolDownBar->GetBarFillType());
         Bar->SetBarFillStyle(Skill_1_CoolDownBar->GetBarFillStyle());
         Bar->SetFillColorAndOpacity(Skill_1_CoolDownBar->GetFillColorAndOpacity());
+        if (SlotIndex == 2)
+        {
+            Bar->SetRenderOpacity(Skill_1_CoolDownBar->GetRenderOpacity());
+            Bar->SetBorderPadding(Skill_1_CoolDownBar->GetBorderPadding());
+            Bar->SetPercent(0.f);
+        }
         Bar->SetVisibility(ESlateVisibility::HitTestInvisible);
         UOverlaySlot* OverlaySlot = SlotOverlay->AddChildToOverlay(Bar);
+        if (!IsValid(OverlaySlot)) { return nullptr; }
         OverlaySlot->SetHorizontalAlignment(HAlign_Fill);
         OverlaySlot->SetVerticalAlignment(VAlign_Fill);
-        GrenadeCooldownBar = Bar;
+        return Bar;
     }
+    return nullptr;
 }
 
 void ULostArkHUD::NativeDestruct()
@@ -327,6 +349,15 @@ void ULostArkHUD::UpdateGrenadeCooldown(float Percent)
     if (UProgressBar* Bar = GrenadeCooldownBar.Get())
     {
         Bar->SetPercent(Percent);
+    }
+}
+
+// 게임플레이가 전달한 잔여 비율만 표시하고 별도 UI 타이머는 만들지 않는다.
+void ULostArkHUD::UpdateRapidFireCooldown(float Percent)
+{
+    if (CanApplyPresentation() && RapidFireCooldownBar.IsValid())
+    {
+        RapidFireCooldownBar->SetPercent(Percent);
     }
 }
 

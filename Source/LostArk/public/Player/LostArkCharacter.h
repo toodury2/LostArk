@@ -13,6 +13,7 @@ class UCombatComponent;
 class ALostArkPlayerController;
 class UNiagaraSystem;
 class UParticleSystem;
+class UParticleSystemComponent;
 class UUserWidget;
 class UWidget;
 class ULocalPlayer;
@@ -315,6 +316,12 @@ private:
 	float GetBombCooldownPercent();
 	float GetGrenadeCooldownPercent();
 
+	// 연사 종료 시 실제로 등록한 타이머의 남은 비율을 반환한다.
+	float GetRapidFireCooldownPercent() const;
+
+	// 게임플레이 타이머가 만료된 프레임에 3번 슬롯을 완전히 복원한다.
+	void ResetRapidFireCooldown();
+
 	// 남은 피격 시간에 따라 메시 위치를 갱신한다.
 	void UpdateDamageShake(float DeltaSeconds);
 
@@ -373,6 +380,86 @@ public:
 
 	int32 AttackCount = 0;
 
+
+public:
+	// 입력 시작 시 사용 조건을 확인하고 첫 발을 즉시 처리한다.
+	void StartRapidFire();
+
+	// 입력 해제, 시간 만료, 사망 및 종료 시 연사를 한 번만 정리한다.
+	void StopRapidFire();
+
+	// 기본 발사 자세 평가 시점이며 재생하지 않을 때는 음수다.
+	float GetRapidFirePoseTime() const;
+
+	// 발사마다 범위 안의 각 몬스터에게 적용할 피해량입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "Damage", ClampMin = "0", ToolTip = "발사마다 범위 안의 각 몬스터에게 적용할 피해량입니다."))
+	float RapidFireDamage = 20.0f;
+
+	// 첫 발 이후 발사 간격(초)입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "FireInterval", ClampMin = "0.01", ToolTip = "첫 발 이후 발사 간격(초)입니다."))
+	float RapidFireInterval = 0.5f;
+
+	// 플레이어 중심 기준 수평 사거리(cm)입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "AttackRange", ClampMin = "0", ToolTip = "플레이어 중심 기준 수평 사거리(cm)입니다."))
+	float RapidFireAttackRange = 800.0f;
+
+	// 전방을 중심으로 한 수평 전체 각도(도)입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "ConeAngle", ClampMin = "0", ClampMax = "360", ToolTip = "전방을 중심으로 한 수평 전체 각도(도)입니다."))
+	float RapidFireConeAngle = 60.0f;
+
+	// 한 번 입력으로 연사할 수 있는 최대 시간(초)입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "MaxDuration", ClampMin = "0.01", ToolTip = "한 번 입력으로 연사할 수 있는 최대 시간(초)입니다."))
+	float RapidFireMaxDuration = 3.0f;
+
+	// 연사 시작에 한 번만 소모하는 MP입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "MPCost", ClampMin = "0", ToolTip = "연사 시작에 한 번만 소모하는 MP입니다."))
+	float RapidFireMPCost = 30.0f;
+
+	// 연사 종료 시 시작하는 재사용 대기시간(초)입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "Cooldown", ClampMin = "0", ToolTip = "연사 종료 시 시작하는 재사용 대기시간(초)입니다."))
+	float RapidFireCooldown = 8.0f;
+
+	// 지정하지 않으면 기존 BombGun 몽타주와 플레이어 반동 자세를 사용한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "AttackMontage", ToolTip = "비워 두면 BombGun 연출을 사용합니다. 교체 시 루트 이동과 공격 알림이 없는 플레이어 몽타주를 지정하세요."))
+	TObjectPtr<UAnimMontage> RapidFireAttackMontage = nullptr;
+
+	// 연사 전용 효과는 피해 판정과 같은 원점과 방향을 사용한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "AttackEffect", ToolTip = "사거리와 전체 각도를 반영할 일회성 파티클입니다. 비우면 기존 총구 효과를 사용합니다."))
+	TObjectPtr<UParticleSystem> RapidFireAttackEffect = nullptr;
+
+private:
+	// 한 발의 연출과 피해 처리를 같은 시점에 실행한다.
+	void ExecuteRapidFire();
+
+	// 발사 시점의 피해 범위를 전달한 뒤 일회성 효과를 시작한다.
+	void PlayRapidFireCone();
+
+	// 원본 교체 시에만 임시 템플릿을 다시 준비한다.
+	TWeakObjectPtr<UParticleSystem> RapidFireConeSource;
+	UPROPERTY(Transient)
+	TObjectPtr<UParticleSystem> RapidFireConeTemplate = nullptr;
+
+	// 짧은 발사 간격에서도 이전 효과가 무한히 쌓이지 않도록 추적한다.
+	TArray<TWeakObjectPtr<UParticleSystemComponent>> RapidFireEffects;
+
+	// 매 발마다 현재 전방 부채꼴에 있는 살아 있는 몬스터를 찾는다.
+	void ApplyRapidFireDamage();
+
+	// 연사가 시작한 인스턴스만 중단한다.
+	void StopRapidFireMontage();
+
+	// 연사 중 고정하는 수평 방향과 시간 기준이다.
+	bool bRapidFireActive = false;
+	FVector RapidFireDirection = FVector::ZeroVector;
+	double RapidFireEndTime = 0.0;
+	double RapidFireShotTime = 0.0;
+	TWeakObjectPtr<UAnimMontage> ActiveRapidFireMontage;
+	int32 RapidFireMontageId = INDEX_NONE;
+
+	// 발사 주기, 강제 종료, 재사용 대기시간을 독립적으로 관리한다.
+	FTimerHandle RapidFireShotTimer;
+	FTimerHandle RapidFireDurationTimer;
+	FTimerHandle RapidFireCooldownTimer;
 
 public:
 	/*** Bomb ***/

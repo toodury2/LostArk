@@ -43,7 +43,17 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	UInputAction* ia_MouseWheel;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Input")
-	UInputAction* ia_Bomb;	
+	UInputAction* ia_Bomb;
+	// RapidFire 입력 액션
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input",
+		meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UInputAction> RapidFireAction;
+
+	// RapidFire 입력 시작
+	void OnRapidFireStarted();
+
+	// RapidFire 입력 종료
+	void OnRapidFireStopped();
 
 	// 기존 플레이 입력과 같은 IMC에서 지정하는 일회성 입력 액션이다.
 	UPROPERTY(EditDefaultsOnly, Category = "Input")

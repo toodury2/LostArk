@@ -5,6 +5,8 @@
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimMontage.h"
 #include "Particles/ParticleSystem.h"
+#include "Particles/ParticleSystemComponent.h"
+#include "../Combat/RapidFireConeModule.h"
 #include "Combat/CombatComponent.h"
 #include "Combat/BombExplosionCloud.h"
 #include "TimerManager.h"
@@ -23,6 +25,7 @@
 #include "Components/ProgressBar.h"
 
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 
@@ -326,6 +329,7 @@ void ALostArkCharacter::OnHUDAddedToViewport(UWidget* Widget, ULocalPlayer* Loca
 		IsIdentityGaugeFull(), true);
 	HUD->UpdateBombCooldown(GetBombCooldownPercent());
 	HUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
+	HUD->UpdateRapidFireCooldown(GetRapidFireCooldownPercent());
 
 	HUD->BindWaveProgress(Cast<AWaveManager>(
 		UGameplayStatics::GetActorOfClass(this, AWaveManager::StaticClass())));
@@ -474,6 +478,10 @@ void ALostArkCharacter::Tick(float DeltaSeconds)
 	}
 
 	// 쿨다운 중에만 기존 Tick에서 남은 비율을 표시해 오버레이 움직임을 유지한다.
+	if (IsValid(LostArkHUD) && GetWorldTimerManager().IsTimerActive(RapidFireCooldownTimer))
+	{
+		LostArkHUD->UpdateRapidFireCooldown(GetRapidFireCooldownPercent());
+	}
 	if (IsValid(LostArkHUD) && ActiveGrenadeCooldown > 0.f)
 	{
 		LostArkHUD->UpdateGrenadeCooldown(GetGrenadeCooldownPercent());
@@ -598,6 +606,224 @@ void ALostArkCharacter::Attack(const FHitResult& Point)
 	}
 }
 
+
+// ============================================================
+// RapidFire
+// ============================================================
+
+// 기존 행동 잠금과 마나 갱신 경로를 사용하되 연사의 종료 시점은 별도로 관리한다.
+void ALostArkCharacter::StartRapidFire()
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	FTimerManager& Timers = GetWorldTimerManager();
+	if (bIsDead || bRapidFireActive || bActionLocked || bMovementLocked || bSliding ||
+		bBombAttackActive || bBombRecoiling || Timers.IsTimerActive(RapidFireCooldownTimer) ||
+		!IsValid(Movement) || !Movement->IsMovingOnGround() || !IsValid(GetController()) ||
+		!FMath::IsFinite(RapidFireMPCost) || RapidFireMPCost < 0.f || currentMP < RapidFireMPCost ||
+		!FMath::IsFinite(RapidFireInterval) || RapidFireInterval <= 0.f ||
+		!FMath::IsFinite(RapidFireMaxDuration) || RapidFireMaxDuration <= 0.f)
+	{
+		return;
+	}
+
+	RapidFireDirection = GetActorForwardVector().GetSafeNormal2D();
+	if (RapidFireDirection.IsNearlyZero()) { return; }
+
+	bRapidFireActive = true;
+	bActionLocked = true;
+	bMovementLocked = true;
+	GetController()->StopMovement();
+	Movement->StopMovementImmediately();
+	Movement->DisableMovement();
+	SetMP(currentMP - RapidFireMPCost);
+
+	// 종료 경계에 걸친 마지막 발사는 제외한다.
+	RapidFireEndTime = GetWorld()->GetTimeSeconds() + RapidFireMaxDuration;
+	Timers.SetTimer(RapidFireDurationTimer, this, &ALostArkCharacter::StopRapidFire, RapidFireMaxDuration, false);
+	Timers.SetTimer(RapidFireShotTimer, this, &ALostArkCharacter::ExecuteRapidFire, RapidFireInterval, true);
+	ExecuteRapidFire();
+}
+
+// 호환되는 연출 전용 몽타주가 없으면 기존 플레이어 발사 자세만 평가한다.
+void ALostArkCharacter::ExecuteRapidFire()
+{
+	if (!bRapidFireActive) { return; }
+	if (bIsDead || !IsValid(GetController()) || GetWorld()->GetTimeSeconds() >= RapidFireEndTime)
+	{
+		StopRapidFire();
+		return;
+	}
+
+	StopRapidFireMontage();
+	RapidFireShotTime = GetWorld()->GetTimeSeconds();
+	UAnimMontage* Montage = IsValid(RapidFireAttackMontage) ? RapidFireAttackMontage.Get() : BombMontage;
+	UAnimInstance* Anim = IsValid(GetMesh()) ? GetMesh()->GetAnimInstance() : nullptr;
+	// BombGun의 AttackBomb 알림과 루트 이동을 재생하지 않는다. 원본 애셋은 수정하지 않는다.
+	if (IsValid(Anim) && IsValid(Montage) && IsValid(GetMesh()->GetSkeletalMeshAsset()) &&
+		Montage->GetSkeleton() == GetMesh()->GetSkeletalMeshAsset()->GetSkeleton() &&
+		Montage->Notifies.IsEmpty() && !Montage->HasRootMotion() &&
+		Anim->Montage_Play(Montage, 1.f, EMontagePlayReturnType::MontageLength, 0.f, false) > 0.f)
+	{
+		if (FAnimMontageInstance* Instance = Anim->GetActiveInstanceForMontage(Montage))
+		{
+			ActiveRapidFireMontage = Montage;
+			RapidFireMontageId = Instance->GetInstanceID();
+		}
+	}
+
+	if (IsValid(RapidFireAttackEffect))
+	{
+		PlayRapidFireCone();
+	}
+	else if (IsValid(BombMuzzleEffect) && IsValid(GunProp) && IsValid(GunProp->GetStaticMesh()))
+	{
+		UGameplayStatics::SpawnEmitterAttached(BombMuzzleEffect, GunProp, NAME_None,
+			BombMuzzleTransform.GetLocation(), BombMuzzleTransform.Rotator(), BombMuzzleTransform.GetScale3D(),
+			EAttachLocation::KeepRelativeOffset, true);
+	}
+	ApplyRapidFireDamage();
+}
+
+// 총구의 좌우 오프셋으로 피해 경계가 밀리지 않도록 캐릭터 중심에서 고정 방향으로 발사한다.
+void ALostArkCharacter::PlayRapidFireCone()
+{
+	if (!bRapidFireActive || !FMath::IsFinite(RapidFireAttackRange) || RapidFireAttackRange <= 0.f ||
+		!FMath::IsFinite(RapidFireConeAngle)) { return; }
+
+	if (!IsValid(RapidFireConeTemplate) || RapidFireConeSource.Get() != RapidFireAttackEffect.Get())
+	{
+		RapidFireConeTemplate = URapidFireConeModule::CreateTemplate(RapidFireAttackEffect.Get());
+		RapidFireConeSource = RapidFireAttackEffect.Get();
+	}
+	if (!IsValid(RapidFireConeTemplate)) { return; }
+
+	// 기존 고정 바운드가 긴 사거리의 GPU 스파크를 화면 밖으로 잘못 판정하지 않도록 확장한다.
+	if (RapidFireConeTemplate->bUseFixedRelativeBoundingBox)
+	{
+		const FVector Extent(RapidFireAttackRange);
+		RapidFireConeTemplate->FixedRelativeBoundingBox += FBox(-Extent, Extent);
+	}
+
+	// 자동 제거된 컴포넌트를 제외하고 잔연기는 최근 세 발까지만 허용한다.
+	RapidFireEffects.RemoveAll([](const TWeakObjectPtr<UParticleSystemComponent>& Entry)
+	{
+		return !Entry.IsValid();
+	});
+	if (RapidFireEffects.Num() >= 3)
+	{
+		RapidFireEffects[0]->DestroyComponent();
+		RapidFireEffects.RemoveAt(0);
+	}
+
+	UParticleSystemComponent* Effect = UGameplayStatics::SpawnEmitterAtLocation(this, RapidFireConeTemplate.Get(),
+		GetActorLocation(), RapidFireDirection.Rotation(), FVector::OneVector, true, EPSCPoolMethod::None, false);
+	if (IsValid(Effect))
+	{
+		// 첫 프레임의 버스트도 설정을 읽을 수 있도록 활성화 전에 전달한다.
+		Effect->SetFloatParameter(URapidFireConeModule::RangeParameter, RapidFireAttackRange);
+		Effect->SetFloatParameter(URapidFireConeModule::AngleParameter, FMath::Clamp(RapidFireConeAngle, 0.f, 360.f));
+		RapidFireEffects.Add(Effect);
+		Effect->ActivateSystem();
+	}
+}
+
+// 실제 반동 이동 없이 기존 시퀀스 평가기에 마지막 발사 이후 경과 시간을 전달한다.
+float ALostArkCharacter::GetRapidFirePoseTime() const
+{
+	if (!bRapidFireActive || RapidFireMontageId != INDEX_NONE || !IsValid(BombRecoilAnimation))
+	{
+		return -1.f;
+	}
+	const float Elapsed = static_cast<float>(GetWorld()->GetTimeSeconds() - RapidFireShotTime);
+	return Elapsed < BombRecoilAnimation->GetPlayLength() ? Elapsed : -1.f;
+}
+
+// 월드의 몬스터를 한 번씩 순회해 여러 충돌 컴포넌트에 의한 중복 피해를 방지한다.
+void ALostArkCharacter::ApplyRapidFireDamage()
+{
+	if (!FMath::IsFinite(RapidFireDamage) || RapidFireDamage <= 0.f ||
+		!FMath::IsFinite(RapidFireAttackRange) || RapidFireAttackRange <= 0.f ||
+		!FMath::IsFinite(RapidFireConeAngle)) { return; }
+
+	const FVector Origin = GetActorLocation();
+	const double RangeSquared = FMath::Square(static_cast<double>(RapidFireAttackRange));
+	const double MinDot = FMath::Cos(FMath::DegreesToRadians(FMath::Clamp(RapidFireConeAngle, 0.f, 360.f) * 0.5));
+	for (TActorIterator<ABaseMonster> Monster(GetWorld()); Monster && bRapidFireActive; ++Monster)
+	{
+		if (!IsValid(*Monster) || Monster->IsActorBeingDestroyed() || Monster->bIsDead) { continue; }
+		const FVector Offset = Monster->GetActorLocation() - Origin;
+		if (Offset.SizeSquared2D() <= RangeSquared &&
+			(Offset.SizeSquared2D() <= UE_SMALL_NUMBER || FVector::DotProduct(RapidFireDirection, Offset.GetSafeNormal2D()) >= MinDot))
+		{
+			UGameplayStatics::ApplyDamage(*Monster, RapidFireDamage, GetController(), this, UDamageType::StaticClass());
+		}
+	}
+}
+
+// 다른 스킬이 같은 몽타주를 재생한 경우에는 중단하지 않는다.
+void ALostArkCharacter::StopRapidFireMontage()
+{
+	UAnimInstance* Anim = IsValid(GetMesh()) ? GetMesh()->GetAnimInstance() : nullptr;
+	if (IsValid(Anim) && ActiveRapidFireMontage.IsValid())
+	{
+		FAnimMontageInstance* Instance = Anim->GetActiveInstanceForMontage(ActiveRapidFireMontage.Get());
+		if (Instance && Instance->GetInstanceID() == RapidFireMontageId)
+		{
+			Anim->Montage_Stop(0.f, ActiveRapidFireMontage.Get());
+		}
+	}
+	ActiveRapidFireMontage.Reset();
+	RapidFireMontageId = INDEX_NONE;
+}
+
+// 해제와 강제 종료가 겹쳐도 잠금 복원과 쿨다운은 최초 한 번만 수행한다.
+void ALostArkCharacter::StopRapidFire()
+{
+	if (!bRapidFireActive) { return; }
+	bRapidFireActive = false;
+	FTimerManager& Timers = GetWorldTimerManager();
+	Timers.ClearTimer(RapidFireShotTimer);
+	Timers.ClearTimer(RapidFireDurationTimer);
+	if (FMath::IsFinite(RapidFireCooldown) && RapidFireCooldown > 0.f)
+	{
+		// 실제 종료된 연사만 기존 쿨다운 타이머와 3번 슬롯 표시를 함께 시작한다.
+		Timers.SetTimer(RapidFireCooldownTimer, this, &ALostArkCharacter::ResetRapidFireCooldown,
+			RapidFireCooldown, false);
+		if (IsValid(LostArkHUD))
+		{
+			LostArkHUD->UpdateRapidFireCooldown(GetRapidFireCooldownPercent());
+		}
+	}
+	StopRapidFireMontage();
+	if (!bIsDead && !IsActorBeingDestroyed())
+	{
+		bActionLocked = false;
+		// 연사 도중 별도 경직이 들어왔다면 해당 타이머가 이동을 복구한다.
+		if (!Timers.IsTimerActive(MovementLockTimerHandle))
+		{
+			EnableMovement();
+		}
+	}
+}
+
+// 시작 당시 타이머 길이를 사용해 진행 중 설정 변경이나 HUD 재부착에도 비율을 유지한다.
+float ALostArkCharacter::GetRapidFireCooldownPercent() const
+{
+	const FTimerManager& Timers = GetWorldTimerManager();
+	const float Duration = Timers.GetTimerRate(RapidFireCooldownTimer);
+	return Duration > 0.f
+		? FMath::Clamp(Timers.GetTimerRemaining(RapidFireCooldownTimer) / Duration, 0.f, 1.f)
+		: 0.f;
+}
+
+// 타이머 만료 뒤에는 Tick 갱신이 중단되므로 마지막 음영을 명시적으로 지운다.
+void ALostArkCharacter::ResetRapidFireCooldown()
+{
+	if (IsValid(LostArkHUD))
+	{
+		LostArkHUD->UpdateRapidFireCooldown(0.f);
+	}
+}
 
 // ============================================================
 // Bomb
@@ -1085,6 +1311,8 @@ void ALostArkCharacter::LockMovement(
 
 void ALostArkCharacter::EnableMovement()
 {
+	// 외부 이동 잠금이 먼저 끝나도 발사 중에는 이동을 복구하지 않는다.
+	if (bRapidFireActive) { return; }
 	StopBombRecoil();
 	// 벽에 닿거나 이동 시간이 끝나면 슬라이딩 자세에서도 복귀한다.
 	if (bSliding && IsValid(SlideMontage)) { StopAnimMontage(SlideMontage); }
@@ -1101,6 +1329,8 @@ void ALostArkCharacter::UnlockAction()
 
 void ALostArkCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopRapidFire();
+	GetWorldTimerManager().ClearTimer(RapidFireCooldownTimer);
 	RemoveHUD();
 	StopBombRecoil();
 	DamageShakeRemaining = 0.f;
@@ -1288,6 +1518,7 @@ bool ALostArkCharacter::Skill_Character_Personal(const FVector& ImpactPoint)
 void ALostArkCharacter::DieProcess()
 {
 	bIsDead = true;
+	StopRapidFire();
 
 	// 사망을 일으킨 공격까지 같은 프레임에 멈추도록 추적 중인 몬스터에 알린다.
 	for (TActorIterator<ABaseMonster> Monster(GetWorld()); Monster; ++Monster)

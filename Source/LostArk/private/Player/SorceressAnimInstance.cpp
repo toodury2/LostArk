@@ -47,10 +47,14 @@ struct FSorceressAnimInstanceProxy final : FAnimInstanceProxy
 		// 별도 스켈레톤 Montage 대신 실제 후퇴 진행률과 같은 시점의 발사·착지 자세를 사용한다.
 		RecoilPose.SetSequence(Character->BombRecoilAnimation);
 		const bool bHasRecoil = IsValid(Character->BombRecoilAnimation);
-		RecoilPose.SetExplicitTime(bHasRecoil
-			? Character->GetBombRecoilProgress() * Character->BombRecoilAnimation->GetPlayLength() : 0.f);
+		// 연사는 시퀀스의 자세만 직접 평가해 BombGun 알림과 실제 후퇴를 발생시키지 않는다.
+		const float RapidFireTime = Character->GetRapidFirePoseTime();
+		const bool bRapidFirePose = RapidFireTime >= 0.f;
+		const bool bShowRecoil = bRapidFirePose || Character->IsBombRecoiling();
+		RecoilPose.SetExplicitTime(bRapidFirePose ? RapidFireTime : (bHasRecoil
+			? Character->GetBombRecoilProgress() * Character->BombRecoilAnimation->GetPlayLength() : 0.f));
 		Recoil.Alpha = FMath::FInterpTo(Recoil.Alpha,
-			bHasRecoil && Character->IsBombRecoiling() ? 1.f : 0.f, DeltaSeconds, Character->IsBombRecoiling() ? 40.f : 20.f);
+			bHasRecoil && bShowRecoil ? 1.f : 0.f, DeltaSeconds, bShowRecoil ? 40.f : 20.f);
 		// 첫 프레임부터 낮은 자세를 표시하고 마지막 0.35초에 대기 자세로 부드럽게 복귀한다.
 		const float StartupLength = IsValid(Character->StartupAnimation) ? Character->StartupAnimation->GetPlayLength() : 0.f;
 		const float Fade = FMath::Clamp((StartupLength - StartupElapsed) / 0.35f, 0.f, 1.f);

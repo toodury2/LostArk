@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "0.1",
+    "FriendlyName": "Performance Toolkit",
+    "Category": "Profiling",
+    "EnabledByDefault": true,
+    "CanContainContent": false,
+    "Modules": [
+        { "Name": "PerformanceToolkit", "Type": "Runtime", "LoadingPhase": "Default" },
+        { "Name": "PerformanceToolkitEditor", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+    ]
+}

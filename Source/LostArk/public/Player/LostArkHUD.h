@@ -28,6 +28,9 @@ public:
 	// 2번 슬롯에 남은 쿨다운 비율을 표시한다.
 	void UpdateGrenadeCooldown(float Percent);
 
+	// 3번 슬롯의 연사 재사용 대기 음영을 갱신한다.
+	void UpdateRapidFireCooldown(float Percent);
+
 	// 현재 HP와 MP의 비율을 각 진행바에 전달한다.
 	void UpdatePlayerVitals(float HPPercent, float MPPercent);
 
@@ -37,7 +40,7 @@ public:
 protected:
 	// 초기화 시 기존 아덴 진행바에 연결하고, 진행바가 없으면 중앙 Border에 대체 게이지를 만든다.
 	virtual void NativeOnInitialized() override;
-	// 2번 스킬 슬롯에 쿨다운 표시를 연결한다.
+	// 2번과 3번 스킬 슬롯에 쿨다운 표시를 연결한다.
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
@@ -100,6 +103,12 @@ private:
 
 	// 2번 슬롯에 런타임으로 추가한 쿨다운 오버레이를 참조한다.
 	TWeakObjectPtr<UProgressBar> GrenadeCooldownBar;
+
+	// 같은 위젯을 재부착할 때 3번 슬롯에 음영이 중복되지 않도록 보관한다.
+	TWeakObjectPtr<UProgressBar> RapidFireCooldownBar;
+
+	// 왼쪽 스킬 그룹의 지정한 아이콘 위에 1번과 같은 쿨다운 표시를 만든다.
+	UProgressBar* CreateSkillCooldownBar(int32 SlotIndex);
 
 	// BP_HUD 디자이너에 배치된 자원 진행바를 연결한다.
 	UPROPERTY(meta = (BindWidgetOptional))
