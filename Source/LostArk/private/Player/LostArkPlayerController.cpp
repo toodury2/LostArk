@@ -437,6 +437,7 @@ void ALostArkPlayerController::OnFillIdentityGauge()
 	if (IsValid(PlayerCharacter) && !PlayerCharacter->IsDead())
 	{
 		PlayerCharacter->FillIdentityGaugeForTesting();
+		PlayerCharacter->ResetSkillCooldownsForTesting();
 	}
 }
 #endif

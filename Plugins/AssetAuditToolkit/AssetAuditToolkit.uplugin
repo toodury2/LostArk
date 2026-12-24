@@ -1,0 +1,13 @@
+{
+    "FileVersion": 3,
+    "Version": 1,
+    "VersionName": "1.0",
+    "FriendlyName": "Asset Audit Toolkit",
+    "Category": "Profiling",
+    "EnabledByDefault": true,
+    "CanContainContent": false,
+    "Modules": [
+        { "Name": "AssetAuditToolkit", "Type": "Editor", "LoadingPhase": "PostEngineInit" }
+    ],
+    "Plugins": [ { "Name": "AssetManagerEditor", "Enabled": true } ]
+}

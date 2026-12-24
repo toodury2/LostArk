@@ -82,6 +82,11 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Monster")
 	bool bIsDead = false;
 
+#if UE_BUILD_DEVELOPMENT
+	// 연사 피해가 거절된 이유를 표시할 때만 생성 보호 상태를 조회한다.
+	bool IsRespawningForDebug() const { return bIsRespawning; }
+#endif
+
 	// 공격을 시작하면 설정하고 공격 종료 처리에서 해제한다.
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Monster|Attack")
 	bool bIsAttacking = false;

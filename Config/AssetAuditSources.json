@@ -1,0 +1,44 @@
+[
+  {
+    "Name": "Paragon: Rampage",
+    "SourceURL": "",
+    "InstallPath": "Content/ParagonRampage/",
+    "Purpose": "Monster model, skeleton and animations",
+    "Status": "Required"
+  },
+  {
+    "Name": "Temples of Cambodia",
+    "SourceURL": "",
+    "InstallPath": "Content/TemplesOfCambodia/",
+    "Purpose": "Chaos dungeon environment, buildings and terrain",
+    "Status": "Required"
+  },
+  {
+    "Name": "Paragon: Twinblast",
+    "SourceURL": "",
+    "InstallPath": "Content/ParagonTwinblast/",
+    "Purpose": "",
+    "Status": "Unknown"
+  },
+  {
+    "Name": "Paragon: Murdock",
+    "SourceURL": "",
+    "InstallPath": "Content/ParagonMurdock/",
+    "Purpose": "",
+    "Status": "Unknown"
+  },
+  {
+    "Name": "Paragon: Sevarog",
+    "SourceURL": "",
+    "InstallPath": "Content/ParagonSevarog/",
+    "Purpose": "",
+    "Status": "Unknown"
+  },
+  {
+    "Name": "Quantum Modular Character Free Sample",
+    "SourceURL": "",
+    "InstallPath": "Content/QuantumCharacter/",
+    "Purpose": "Original modular character referenced by QuantumPlayer23",
+    "Status": "Unknown"
+  }
+]

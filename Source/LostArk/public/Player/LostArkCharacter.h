@@ -10,10 +10,11 @@
 #include "LostArkCharacter.generated.h"
 
 class UCombatComponent;
+class USkillComponent;
 class ALostArkPlayerController;
 class UNiagaraSystem;
 class UParticleSystem;
-class UParticleSystemComponent;
+class UNiagaraComponent;
 class UUserWidget;
 class UWidget;
 class ULocalPlayer;
@@ -43,8 +44,38 @@ class LOSTARK_API ALostArkCharacter : public ACharacter
 {	
 	GENERATED_BODY()
 
+private:
+	// 기존 캐릭터 블루프린트에도 기본으로 생성되는 스킬 실행 주체다.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Skill", meta = (AllowPrivateAccess = "true", ToolTip = "이 캐릭터의 스킬 실행과 재사용 대기를 관리합니다."))
+	TObjectPtr<USkillComponent> SkillComponent;
+
+	// 이동 잠금이 전환될 때 반동을 종료한다.
+	void StopBombRecoil();
+
 public:
 	ALostArkCharacter();
+	USkillComponent* GetSkillComponent() const;
+	// 스킬은 저장된 설정을 복제하지 않고 현재 캐릭터에서 읽는다.
+	float GetCurrentMP() const { return currentMP; }
+	float GetBombRecoilDuration() const { return BombRecoilDuration; }
+	double GetDamageShakeOffset() const { return DamageShakeOffset; }
+	float GetIdentitySkillRadius() const { return IdentitySkillRadius; }
+	float GetIdentitySkillDamage() const { return IdentitySkillDamage; }
+	UNiagaraSystem* GetIdentitySkillEffect() const;
+	UStaticMeshComponent* GetGrenadeProp() const;
+	float GetRapidFireEffectForwardOffset() const { return RapidFireEffectForwardOffset; }
+	// 기존 일시적 효과 참조를 유일한 저장 위치로 사용한다.
+	UNiagaraComponent* GetActiveRapidFireEffect() const;
+	void SetActiveRapidFireEffect(UNiagaraComponent* Effect);
+
+	// 행동 기한과 연속 공격 중의 이동 제한은 캐릭터가 직접 관리한다.
+	void LockActionForDuration(float Duration);
+	bool CanStartChannel() const;
+	void BeginChannelLock();
+	void EndChannelLock();
+
+	// 복제된 외형 부품의 태그를 읽어 생성 시 포즈와 소켓을 연결한다.
+	virtual void OnConstruction(const FTransform& Transform) override;
 
 	virtual void BeginPlay() override;
 	virtual void NotifyControllerChanged() override;
@@ -143,10 +174,7 @@ public:
 	TObjectPtr<UAnimMontage> SlideMontage = nullptr;
 
 	// Bomb 사용 가능 여부
-	bool CanBomb() const
-	{
-		return bCanBomb;
-	}
+	bool CanBomb() const;
 
 	// 이동 입력이 잠겨 있는지 확인한다.
 	bool IsMovementLocked() const
@@ -230,6 +258,9 @@ public:
 #if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
 	// 테스트 입력으로 아이덴티티 게이지를 설정된 최대치까지 충전한다.
 	void FillIdentityGaugeForTesting() { SetIdentityGauge(GetEffectiveMaxIdentityGauge()); }
+
+	// 개발용 X 입력으로 진행 중인 스킬 재사용 대기시간을 해제한다.
+	void ResetSkillCooldownsForTesting();
 #endif
 
 	UFUNCTION(BlueprintCallable, Category = "Stats|Identity")
@@ -319,8 +350,6 @@ private:
 	// 연사 종료 시 실제로 등록한 타이머의 남은 비율을 반환한다.
 	float GetRapidFireCooldownPercent() const;
 
-	// 게임플레이 타이머가 만료된 프레임에 3번 슬롯을 완전히 복원한다.
-	void ResetRapidFireCooldown();
 
 	// 남은 피격 시간에 따라 메시 위치를 갱신한다.
 	void UpdateDamageShake(float DeltaSeconds);
@@ -391,6 +420,10 @@ public:
 	// 기본 발사 자세 평가 시점이며 재생하지 않을 때는 음수다.
 	float GetRapidFirePoseTime() const;
 
+	// 개발 빌드에서만 매 발의 부채꼴, 판정 대상과 피해 결과를 표시한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire")
+	bool bShowRapidFireDebug = false;
+
 	// 발사마다 범위 안의 각 몬스터에게 적용할 피해량입니다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "Damage", ClampMin = "0", ToolTip = "발사마다 범위 안의 각 몬스터에게 적용할 피해량입니다."))
 	float RapidFireDamage = 20.0f;
@@ -423,43 +456,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "AttackMontage", ToolTip = "비워 두면 BombGun 연출을 사용합니다. 교체 시 루트 이동과 공격 알림이 없는 플레이어 몽타주를 지정하세요."))
 	TObjectPtr<UAnimMontage> RapidFireAttackMontage = nullptr;
 
-	// 연사 전용 효과는 피해 판정과 같은 원점과 방향을 사용한다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "AttackEffect", ToolTip = "사거리와 전체 각도를 반영할 일회성 파티클입니다. 비우면 기존 총구 효과를 사용합니다."))
+	// 직렬화된 기존 BP 참조를 보존한다. 연사 재생에는 사용하지 않는다.
+	UPROPERTY(BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "이전 연사 효과 (Cascade)"))
 	TObjectPtr<UParticleSystem> RapidFireAttackEffect = nullptr;
 
+	// 연사 중 하나의 시스템이 예광탄과 섬광, 연기를 계속 방출한다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "연사 효과 (Niagara)", ToolTip = "User.FireRange, User.ConeAngle, User.BulletSpeed를 사용하는 연속 발사 시스템입니다. 비우면 연출 없이 공격합니다."))
+	TObjectPtr<UNiagaraSystem> RapidFireNiagaraSystem = nullptr;
+
 private:
-	// 한 발의 연출과 피해 처리를 같은 시점에 실행한다.
-	void ExecuteRapidFire();
-
-	// 발사 시점의 피해 범위를 전달한 뒤 일회성 효과를 시작한다.
-	void PlayRapidFireCone();
-
-	// 원본 교체 시에만 임시 템플릿을 다시 준비한다.
-	TWeakObjectPtr<UParticleSystem> RapidFireConeSource;
+	// 현재 연사의 컴포넌트만 추적하며 종료한 효과는 잔여 입자가 사라지면 자동 제거한다.
 	UPROPERTY(Transient)
-	TObjectPtr<UParticleSystem> RapidFireConeTemplate = nullptr;
+	TObjectPtr<UNiagaraComponent> ActiveRapidFireEffect = nullptr;
 
-	// 짧은 발사 간격에서도 이전 효과가 무한히 쌓이지 않도록 추적한다.
-	TArray<TWeakObjectPtr<UParticleSystemComponent>> RapidFireEffects;
-
-	// 매 발마다 현재 전방 부채꼴에 있는 살아 있는 몬스터를 찾는다.
-	void ApplyRapidFireDamage();
-
-	// 연사가 시작한 인스턴스만 중단한다.
-	void StopRapidFireMontage();
-
-	// 연사 중 고정하는 수평 방향과 시간 기준이다.
-	bool bRapidFireActive = false;
-	FVector RapidFireDirection = FVector::ZeroVector;
-	double RapidFireEndTime = 0.0;
-	double RapidFireShotTime = 0.0;
-	TWeakObjectPtr<UAnimMontage> ActiveRapidFireMontage;
-	int32 RapidFireMontageId = INDEX_NONE;
-
-	// 발사 주기, 강제 종료, 재사용 대기시간을 독립적으로 관리한다.
-	FTimerHandle RapidFireShotTimer;
-	FTimerHandle RapidFireDurationTimer;
-	FTimerHandle RapidFireCooldownTimer;
+	// 연사 이펙트의 전방 위치 보정 거리
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Skill|RapidFire",
+		meta = (AllowPrivateAccess = "true", ClampMin = "0.0"))
+	float RapidFireEffectForwardOffset = 60.f;
 
 public:
 	/*** Bomb ***/
@@ -476,8 +489,8 @@ public:
 	TObjectPtr<UAnimSequence> BombRecoilAnimation = nullptr;
 
 	// 애님 그래프가 이동 진행률과 같은 시점의 자세를 평가하도록 제공한다.
-	bool IsBombRecoiling() const { return bBombRecoiling; }
-	float GetBombRecoilProgress() const { return FMath::Clamp(BombRecoilElapsed / BombRecoilDuration, 0.f, 1.f); }
+	bool IsBombRecoiling() const;
+	float GetBombRecoilProgress() const;
 
 	// 기존 산탄총 발사 효과를 장식용 총의 총구에 부착한다. 미지정이면 생략한다.
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Bomb|Visual")
@@ -535,19 +548,6 @@ public:
 	void BombHit();
 
 
-private:
-	FVector BombLocation = FVector::ZeroVector;
-
-	bool bCanBomb = true;
-	bool bBombAttackActive = false;
-
-	FTimerHandle BombCoolTimeTimerHandle;
-	// 애니메이션 알림이 없는 애님 클래스에서도 실제 폭탄 피해를 한 번 전달한다.
-	FTimerHandle BombDamageTimerHandle;
-
-	void ResetBombCoolTime();
-
-public:
 	// Grenade 폭발의 피해량과 반경을 설정한다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Grenade", meta = (ClampMin = "0.0"))
 	float GrenadeDamage = 125.f;
@@ -605,41 +605,14 @@ public:
 	TObjectPtr<UMaterialInterface> GrenadeMaterial = nullptr;
 
 private:
-	// 오른손의 소품을 놓고 포물선을 따라 이동한 뒤 조준 지점에서 폭발시킨다.
-	FVector GetGrenadeHandLocation() const;
-	void ReleaseGrenade();
-	void UpdateGrenadeFlight(float DeltaSeconds);
-	void DetonateGrenade(FVector Location);
-	void ResetGrenadeCooldown();
-
 	// 손에 든 상태와 비행 상태에서 하나의 시각 컴포넌트를 재사용한다.
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> GrenadeProp;
-	FTimerHandle GrenadeReleaseTimer;
-	FVector GrenadeFlightStart = FVector::ZeroVector;
-	FVector GrenadeTarget = FVector::ZeroVector;
-	float GrenadeFlightElapsed = 0.f;
-	float ActiveGrenadeFlightDuration = 0.f;
-	float GrenadeArcHeight = 0.f;
-	bool bGrenadeInFlight = false;
-	bool bRestoreGrenadeGun = false;
-	FTimerHandle GrenadeCooldownTimer;
-	float ActiveGrenadeCooldown = 0.f;
 
-	// 폭탄 발사 뒤 짧게 후퇴하며 메시를 위로 움직이는 반동 연출이다.
-	void StartBombRecoil();
-	void UpdateBombRecoil(float DeltaSeconds);
-	void StopBombRecoil();
-	bool bBombRecoiling = false;
-	FVector BombRecoilDirection = FVector::ZeroVector;
-	FVector BombRecoilNavLocation = FVector::ZeroVector;
-	FVector BombRecoilMeshLocation = FVector::ZeroVector;
-	float BombRecoilDistance = 0.f;
 	// 폭탄 반동 이동과 반동 자세의 재생 시간이다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Bomb|Recoil",
 		meta = (AllowPrivateAccess = "true", ClampMin = "0.01", Units = "s"))
 	float BombRecoilDuration = 0.28f;
-	float BombRecoilElapsed = 0.f;
 
 
 private:

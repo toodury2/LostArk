@@ -37,3 +37,6 @@ Content/TemplesOfCambodia/
 
 # Packaged Build
 Windows/
+
+# Local Development Reports
+/Docs/Reports/
