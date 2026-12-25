@@ -93,6 +93,13 @@ public:
 
 	//virtual void Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation) override;
 
+protected:
+
+	// 데미지 표시 위치의 추가 높이
+	UPROPERTY(EditAnywhere, BlueprintReadOnly,
+		Category = "UI|DamageNumber")
+	float DamageNumberHeightOffset = 30.0f;
+	
 public:
 
 	virtual float TakeDamage(

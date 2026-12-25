@@ -13,6 +13,7 @@ class AWaveManager;
 class UImage;
 class UOverlay;
 class UTexture2D;
+class UDamageNumberWidget;
 
 UCLASS()
 class LOSTARK_API ULostArkHUD : public UUserWidget
@@ -116,6 +117,16 @@ private:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UProgressBar> MPBar;
+	
+	// 데미지 표시용 위젯 클래스를 에디터에서 설정한다.
+	UPROPERTY(EditDefaultsOnly, Category = "UI|Damage")
+	TSubclassOf<UDamageNumberWidget> DamageNumberWidgetClass;
+
+	// 몬스터 상단의 데미지 표시 높이 보정값
+	UPROPERTY(EditAnywhere, BlueprintReadOnly,
+		Category = "UI|DamageNumber",
+		meta = (AllowPrivateAccess = "true"))
+	float DamageNumberHeightOffset = 30.0f;
 
 public:
 	UPROPERTY(meta = (BindWidget))

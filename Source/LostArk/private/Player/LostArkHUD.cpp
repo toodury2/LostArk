@@ -17,6 +17,9 @@
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
+#include "UI/DamageNumberSubsystem.h"
+#include "UI/DamageNumberWidget.h"
+#include "Engine/LocalPlayer.h"
 
 namespace
 {
@@ -106,6 +109,17 @@ void ULostArkHUD::NativeOnInitialized()
     else
     {
         ConstructIdentityGauge();
+    }
+    
+    // 로컬 플레이어의 데미지 표시 시스템을 초기화한다.
+    if (ULocalPlayer* LocalPlayer = GetOwningLocalPlayer())
+    {
+        if (UDamageNumberSubsystem* DamageSubsystem =
+            LocalPlayer->GetSubsystem<UDamageNumberSubsystem>())
+        {
+            DamageSubsystem->SetDamageNumberWidgetClass(
+                DamageNumberWidgetClass);
+        }
     }
 }
 

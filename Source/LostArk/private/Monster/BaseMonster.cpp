@@ -10,10 +10,12 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "EngineUtils.h"
 #include "Engine/DamageEvents.h"
+#include "Engine/LocalPlayer.h"
 
 #include "AIController.h"
 #include "Navigation/PathFollowingComponent.h"
 
+#include "UI/DamageNumberSubsystem.h"
 #include "Player/LostArkCharacter.h"
 #include "Level/WaveManager.h"
 
@@ -252,9 +254,11 @@ float ABaseMonster::TakeDamage(
 	return DamageAmount;
 }
 
-void ABaseMonster::OnDamaged(float Damage, bool bChargeIdentityOnDeath)
+void ABaseMonster::OnDamaged(
+	float Damage,
+	bool bChargeIdentityOnDeath)
 {
-	// TakeDamage를 거치지 않는 호출에도 같은 피해 조건을 적용한다.
+	// 유효한 피해인지 확인한다.
 	if (!CanReceiveDamage(Damage))
 	{
 		return;
@@ -262,6 +266,31 @@ void ABaseMonster::OnDamaged(float Damage, bool bChargeIdentityOnDeath)
 
 	currentHP -= Damage;
 
+	// 몬스터 머리 위에 데미지 숫자를 표시한다.
+	if (APlayerController* PlayerController =
+		UGameplayStatics::GetPlayerController(this, 0))
+	{
+		if (ULocalPlayer* LocalPlayer =
+			PlayerController->GetLocalPlayer())
+		{
+			if (UDamageNumberSubsystem* DamageSubsystem =
+				LocalPlayer->GetSubsystem<UDamageNumberSubsystem>())
+			{
+				const FVector DamageLocation =
+					GetActorLocation() + FVector(
+						0.f,
+						0.f,
+						GetCapsuleComponent()->GetScaledCapsuleHalfHeight()
+						+ DamageNumberHeightOffset);
+
+				DamageSubsystem->ShowDamageNumber(
+					Damage,
+					DamageLocation);
+			}
+		}
+	}
+
+	// 기존 사망 처리 유지.
 	if (currentHP <= 0.0f)
 	{
 		currentHP = 0.0f;
