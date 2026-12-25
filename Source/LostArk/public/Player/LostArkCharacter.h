@@ -444,9 +444,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "MaxDuration", ClampMin = "0.01", ToolTip = "한 번 입력으로 연사할 수 있는 최대 시간(초)입니다."))
 	float RapidFireMaxDuration = 3.0f;
 
-	// 연사 시작에 한 번만 소모하는 MP입니다.
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "MPCost", ClampMin = "0", ToolTip = "연사 시작에 한 번만 소모하는 MP입니다."))
-	float RapidFireMPCost = 30.0f;
+	// 첫 발을 포함한 연사 1회당 MP 소모량입니다.
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "MPCost", ClampMin = "0", ToolTip = "첫 발부터 매 발사마다 소모하는 MP입니다. 발사 시 MP가 부족하면 연사가 종료됩니다."))
+	float RapidFireMPCost = 10.0f;
 
 	// 연사 종료 시 시작하는 재사용 대기시간(초)입니다.
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "RapidFire", meta = (DisplayName = "Cooldown", ClampMin = "0", ToolTip = "연사 종료 시 시작하는 재사용 대기시간(초)입니다."))

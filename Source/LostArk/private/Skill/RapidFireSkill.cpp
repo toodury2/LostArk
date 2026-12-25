@@ -25,7 +25,14 @@
 // RapidFire
 // ============================================================
 
-// 기존 행동 잠금과 마나 갱신 경로를 사용하되 연사의 종료 시점은 별도로 관리한다.
+// 시작 가능 여부와 실제 발사에 같은 회차 비용 기준을 적용한다.
+static bool CanAffordRapidFireShot(const ALostArkCharacter& Character)
+{
+	const float Cost = Character.RapidFireMPCost;
+	return FMath::IsFinite(Cost) && Cost >= 0.f && Character.GetCurrentMP() >= Cost;
+}
+
+// 이동 상태와 첫 발에 필요한 MP를 잠금 전에 확인한다.
 bool URapidFireSkill::CanExecute() const
 {
 	ALostArkCharacter* Character = Cast<ALostArkCharacter>(GetOwnerActor());
@@ -34,7 +41,7 @@ bool URapidFireSkill::CanExecute() const
 	UCharacterMovementComponent* Movement = Character->GetCharacterMovement();
 	if (!Super::CanExecute() || bRapidFireActive || !Character->CanStartChannel() ||
 		!IsValid(Movement) || !Movement->IsMovingOnGround() || !IsValid(Character->GetController()) ||
-		!FMath::IsFinite(Character->RapidFireMPCost) || Character->RapidFireMPCost < 0.f || Character->GetCurrentMP() < Character->RapidFireMPCost ||
+		!CanAffordRapidFireShot(*Character) ||
 		!FMath::IsFinite(Character->RapidFireInterval) || Character->RapidFireInterval <= 0.f ||
 		!FMath::IsFinite(Character->RapidFireMaxDuration) || Character->RapidFireMaxDuration <= 0.f)
 	{
@@ -43,6 +50,7 @@ bool URapidFireSkill::CanExecute() const
 	return true;
 }
 
+// 방향을 고정하고 즉시 발사와 반복 발사를 같은 경로로 처리한다.
 bool URapidFireSkill::Execute(const FVector&)
 {
 	ALostArkCharacter* Character = Cast<ALostArkCharacter>(GetOwnerActor());
@@ -82,7 +90,6 @@ bool URapidFireSkill::Execute(const FVector&)
 
 	bRapidFireActive = true;
 	Character->BeginChannelLock();
-	Character->SetMP(Character->GetCurrentMP() - Character->RapidFireMPCost);
 
 	// 첫 발은 즉시 실행하고 이후 발사와 최대 시간 종료는 별도 타이머에 맡긴다.
 	RapidFireStartTime = GetWorld()->GetTimeSeconds();
@@ -158,6 +165,15 @@ void URapidFireSkill::ExecuteRapidFire()
 		Cancel();
 		return;
 	}
+
+	// 첫 발을 포함해 유효한 회차마다 한 번만 차감하고 부족하면 즉시 쿨다운에 진입한다.
+	if (!CanAffordRapidFireShot(*Character))
+	{
+		Cancel();
+		return;
+	}
+	Character->SetMP(Character->GetCurrentMP() - Character->RapidFireMPCost);
+	if (!bRapidFireActive) { return; }
 
 	++RapidFireCycleCount;
 	RapidFireShotTime = GetWorld()->GetTimeSeconds();
