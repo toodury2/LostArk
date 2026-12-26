@@ -546,7 +546,6 @@ C++은 기본값과 실행 로직을 제공하며, 노출된 설정은 Blueprint
 | 검증 | 변경된 전투 기능과 플러그인의 빌드·PIE·회귀 테스트 결과 갱신 |
 
 ## 포트폴리오 영상
-
-[![LostArk Clone Portfolio]([https://img.youtube.com/vi/PdeH-wIFTik/hqdefault.jpg)](https://www.youtube.com/watch?v=PdeH-wIFTik](https://www.youtube.com/watch?v=40bsQvHpY0Q))
+https://www.youtube.com/watch?v=40bsQvHpY0Q
 
 이미지를 클릭하면 포트폴리오 영상으로 이동합니다.
